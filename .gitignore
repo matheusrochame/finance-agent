@@ -1,0 +1,45 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Real datasets, splits, predictions, and local outputs (NEVER commit!)
+data/
+base_candidato/
+*.zip
+*.eml
+*.xlsx
+*.xls
+*.xml
+*.txt
+*.csv
+*.jsonl
+!**/testdata/**
+!etl/tests/fixtures/**
+!agent/**/testdata/**
+
+# Local audit fallback spool
+audit_fallback/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+etl/.venv/
+
+# Go
+/agent/bin/
+*.test
+*.out
+coverage.html
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/

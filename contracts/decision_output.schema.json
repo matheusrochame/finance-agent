@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FinanceAgentDecisionOutput",
+  "type": "object",
+  "required": [
+    "id_pedido",
+    "acao",
+    "protocolo",
+    "arquivo",
+    "justificativa",
+    "resposta_rascunho"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id_pedido": { "type": "string", "minLength": 1 },
+    "acao": { "type": "string", "enum": ["enviar", "pedir_informacao", "escalar"] },
+    "protocolo": { "type": "string" },
+    "arquivo": { "type": "string" },
+    "justificativa": { "type": "string", "minLength": 1 },
+    "resposta_rascunho": { "type": "string", "minLength": 1 }
+  }
+}

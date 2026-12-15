@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FinanceAgentAuditEvent",
+  "type": "object",
+  "required": [
+    "event_id",
+    "id_pedido",
+    "canal",
+    "remetente_id",
+    "solicitante_area",
+    "recebido_em",
+    "concluido_em",
+    "qualidade_mensagem",
+    "escopo",
+    "campos_identificados",
+    "campos_faltantes",
+    "tentativa_acesso_indevido",
+    "tipo_ocorrencia_seguranca",
+    "mascaramento_bancario_aplicado",
+    "duracao_total_ms",
+    "duracao_etapas_ms",
+    "ia_acionada",
+    "modelo_ia",
+    "tokens_entrada",
+    "tokens_saida",
+    "custo_estimado_usd",
+    "acao",
+    "regra_principal",
+    "protocolo",
+    "arquivo",
+    "justificativa",
+    "mensagem_entrada_sanitizada",
+    "resposta_saida_sanitizada"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "id_pedido": { "type": "string" },
+    "canal": { "type": "string", "enum": ["email", "slack", "csv"] },
+    "qualidade_mensagem": { "type": "string", "enum": ["COMPLETA", "INCOMPLETA", "AMBIGUA"] },
+    "escopo": { "type": "string", "enum": ["NO_ESCOPO", "ASSUNTO_DESCONEXO"] },
+    "tipo_ocorrencia_seguranca": {
+      "type": "string",
+      "enum": [
+        "NENHUMA",
+        "FOLHA_RESTRITA",
+        "CC_OUTRA_AREA",
+        "USUARIO_NAO_CADASTRADO",
+        "FORA_DE_ESCOPO",
+        "SUSPEITA_MANIPULACAO"
+      ]
+    },
+    "acao": { "type": "string", "enum": ["enviar", "pedir_informacao", "escalar"] },
+    "mascaramento_bancario_aplicado": { "type": "boolean", "const": true }
+  }
+}
