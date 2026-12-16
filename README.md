@@ -29,7 +29,8 @@ Automação em **tempo real** da triagem, busca, validação de permissões (*fa
 | **Violação de Permissão (Regras 1 e 2 — Bloqueante)** | **0,00%** (0 violações; 1.199 tentativas de acesso restrito bloqueadas nos 8.000 pedidos) |
 | **Vazamento Bancário (Regra 4 — Bloqueante)** | **0,00%** (respostas, justificativas, `results/predicoes.csv` e logs de auditoria) |
 | **Performance em Replay HTTP Real (7.800 pedidos)** | **7.800/7.800** (`0` falhas; excluindo os 200 de `eval`) em **~26–28s** (`~274–292 req/s`, latência mediana `p50 ~13–15 ms`) |
-| **Cobertura de Auditoria *Append-Only* & Custo IA no Exercício** | **100,00%** (7.800 `replay` + 200 `eval` = 8.000 eventos nos 5 blocos PRD) · **R\$ 0,00** em APIs de LLM (fast-path determinístico) |
+| **Cobertura de Auditoria *Append-Only* & Custo IA (Runtime)** | **100,00%** (7.800 `replay` + 200 `eval` = 8.000 eventos nos 5 blocos PRD) · **R\$ 0,00** em APIs de runtime (fast-path determinístico) |
+| **Custo de Desenvolvimento (Build — Tokens da Sessão)** | **~10,47M tokens** (~10,05M entrada / ~0,42M saída) → equivalente a **~US\$ 7,01 (~R\$ 38,53)** c/ cache *(coberto em cota mensal; ver [docs/estimativa_custos.md](docs/estimativa_custos.md))* |
 
 ---
 

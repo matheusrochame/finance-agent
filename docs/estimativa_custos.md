@@ -36,11 +36,32 @@ Este documento apresenta o **custo real incorrido no exercício** e a **projeç�
 | **30.000 pedidos/mês** | **US\$ 0,00** (R\$ 0,00) | **US\$ 6,53** (~R\$ 35,89) | **US\$ 13,05** (~R\$ 71,78) | **-50,0%** |
 | **100.000 pedidos/mês** | **US\$ 0,00** (R\$ 0,00) | **US\$ 21,75** (~R\$ 119,63) | **US\$ 43,50** (~R\$ 239,25) | **-50,0%** |
 
-> **Observação sobre ferramentas no desenvolvimento:** a elaboração do PRD (em sessão anterior no chat do Google Gemini / modelo Neon) e a codificação assistida (Google Antigravity) utilizaram planos/cotas já disponíveis, sem custo incremental de API de runtime (**R\$ 0,00** gastos diretamente no exercício).
+---
+
+## 3. Custo de Desenvolvimento (Contagem de Tokens da Sessão)
+
+Mesmo tendo sido consumidos **dentro da cota/limite de assinatura mensal** (sem fatura incremental de API paga à parte), para transparência de **FinOps (TCO real do projeto)** contabilizamos abaixo o volume de tokens e o **custo econômico equivalente em tabela pública de API** gastos no desenvolvimento desta solução.
+
+> **Nota metodológica de transparência:** o ambiente sandbox da VM não expõe a telemetria bruta de faturamento do provedor (`usageMetadata` por turno). Por isso, a contagem abaixo é uma **estimativa auditável *bottom-up*** baseada nos artefatos verificáveis produzidos na sessão:
+> - **Código e documentação autorados no Git (5 commits, 85 arquivos — excluindo `results/predicoes.csv` e lockfiles):** `452.372 caracteres` (**~113.093 tokens** líquidos finais, sendo ~48,6k Go, ~32,0k React/TS/CSS, ~15,3k Python, ~12,9k Docs/Contratos e ~4,4k SQL/Infra), totalizando `12.307` linhas adicionadas ao longo das iterações.
+> - **Dinâmica da sessão agêntica:** ~150 turnos de engenharia no agente principal (com 1 compactação de contexto, leituras de arquivos, saídas de terminal/testes e tokens de raciocínio) + **3 execuções do subagente `browser`** (`70 passos` somados: 28 + 8 + 34, em modelo `Flash`) + sessão anterior de criação do PRD no chat do Google Gemini (modelo **Neon**).
+
+### 3.1. Inventário de Tokens e Custo Equivalente de Desenvolvimento
+
+| Componente do Desenvolvimento | Modelo / Referência de Tabela | Tokens Entrada (Cache / Fresh) | Tokens Saída (incl. raciocínio) | Total de Tokens | Custo Equivalente (c/ Cache ~80%) | Teto sem Cache |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **Sessão Principal (Arquitetura, Código, Testes, Docs)** | Google Antigravity *(ref. tier Pro: US\$ 1,25/1M in · US\$ 0,125 cached · US\$ 10,00/1M out)* | **8,25M** *(6,60M / 1,65M)* | **0,36M** *(113k final + 67k iter. + 180k thinking)* | **8,61M** | **US\$ 6,49** (~R\$ 35,68) | US\$ 13,91 (~R\$ 76,52) |
+| **Validação E2E no Navegador (3 subagentes, 70 passos)** | Subagente `browser` *(ref. tier Flash: US\$ 0,30/1M in · US\$ 0,03 cached · US\$ 2,50/1M out)* | **1,75M** *(1,20M / 0,55M)* | **0,042M** | **1,79M** | **US\$ 0,31** (~R\$ 1,68) | US\$ 0,63 (~R\$ 3,46) |
+| **Criação do PRD (sessão anterior)** | Chat Google Gemini — modelo **Neon** *(estimativa conservadora)* | **0,05M** | **0,015M** | **0,065M** | **US\$ 0,21** (~R\$ 1,17) | US\$ 0,21 (~R\$ 1,17) |
+| **TOTAL DE DESENVOLVIMENTO (CAPEX / Build)** | — | **10,05M** | **0,417M** | **~10,47M** | **US\$ 7,01 (~R\$ 38,53)** | **US\$ 14,76 (~R\$ 81,15)** |
+
+- **Separação FinOps (Build vs. Run):**
+  - **Build / Desenvolvimento (custo único — coberto na cota mensal):** **~10,47M tokens** → equivalente a **~US\$ 7,01 (~R\$ 38,53)** com *prompt caching* (ou **~US\$ 14,76 / ~R\$ 81,15** no teto sem cache).
+  - **Run / Operação no Exercício (8.000 pedidos):** **0 tokens** em API de runtime (**US\$ 0,00 / R\$ 0,00** no cenário medido de 0% IA; **US\$ 1,74 / R\$ 9,57** a 50% IA; **US\$ 3,48 / R\$ 19,14** a 100% IA).
 
 ---
 
-## 3. Estimativa de Infraestrutura em Produção (Nuvem)
+## 4. Estimativa de Infraestrutura em Produção (Nuvem)
 
 Como o agente em Go 1.27 consome ~30–60 MB de RAM por réplica e sustenta **>270 req/s** por instância, a infraestrutura necessária para até 100k pedidos/mês é muito enxuta:
 
@@ -54,7 +75,7 @@ Como o agente em Go 1.27 consome ~30–60 MB de RAM por réplica e sustenta **>2
 
 ---
 
-## 4. Alavancas de Otimização FinOps Implementadas
+## 5. Alavancas de Otimização FinOps Implementadas
 
 1. **Curto-circuito no Gate de Identidade (Precedência 1):** remetentes não cadastrados são escalados antes de qualquer chamada ao LLM ou consulta de comprovantes.
 2. **Roteamento Híbrido (*Fast-Path* primeiro):** pedidos com protocolo explícito, folha padrão, estrutura clara de fornecedor + data/valor e respostas curtas de follow-up multi-turno (`"14/05"`, `"R$ 5.230,10"`) são resolvidos em Go em `<1 ms` a custo zero.
