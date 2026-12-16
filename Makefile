@@ -14,7 +14,7 @@ AGENT_AUDIT_DATABASE_URL ?= postgres://finance_audit_writer:finance_audit_passwo
 AGENT_SERVER_URL ?= http://127.0.0.1:8080
 REPLAY_WORKERS ?= 24
 
-.PHONY: setup up down logs reset-db etl replay eval export-audit test-etl test-agent test build-agent serve
+.PHONY: setup up down logs reset-db etl replay eval export-audit test-etl test-agent test-web test build-agent serve dev-web
 
 setup:
 	@mkdir -p "$(INPUT_DIR)" "$(OUTPUT_DIR)"
@@ -70,6 +70,7 @@ eval: build-agent
 	./agent/bin/finance-agent eval \
 		--predictions "$(ABS_OUTPUT_DIR)/predicoes.csv" \
 		--ground-truth "$$GT_FILE" \
+		--out-json "$(ABS_OUTPUT_DIR)/eval_report.json" \
 		--summary-only
 
 export-audit: build-agent
@@ -83,10 +84,17 @@ test-etl:
 test-agent:
 	cd agent && $(GO) test -race -v ./...
 
-test: test-etl test-agent
+test-web:
+	cd web && npm run build
+
+test: test-etl test-agent test-web
+
+dev-web:
+	cd web && npm run dev
 
 serve: build-agent
 	AGENT_READ_DATABASE_URL="$(AGENT_READ_DATABASE_URL)" \
 	AGENT_AUDIT_DATABASE_URL="$(AGENT_AUDIT_DATABASE_URL)" \
+	OUTPUT_DIR="$(ABS_OUTPUT_DIR)" \
 	AUDIT_FALLBACK_PATH="$(ABS_OUTPUT_DIR)/audit_fallback.jsonl" \
 	./agent/bin/finance-agent serve

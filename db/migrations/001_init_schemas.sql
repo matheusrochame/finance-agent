@@ -20,4 +20,5 @@ END
 $$;
 
 GRANT USAGE ON SCHEMA consulta TO finance_agent_ro;
+GRANT USAGE ON SCHEMA auditoria TO finance_agent_ro;
 GRANT USAGE ON SCHEMA auditoria TO finance_audit_writer;

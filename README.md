@@ -6,20 +6,21 @@ Automação em **tempo real** da triagem, busca, validação de permissões (*fa
 
 - **Banco de Dados:** **PostgreSQL 19** (`postgres:19-alpine`) com `pg_trgm`, `unaccent`, valores monetários em `BIGINT` (centavos) e separação de schemas/roles (`consulta` *read-only* vs. `auditoria` *append-only* imutável).
 - **Fluxo A — ETL & Qualidade de Dados (`etl/`):** **Python 3.15** (`uv`, `psycopg 3`, `lxml`, `openpyxl`, `charset-normalizer`, `pytest`).
-- **Fluxo B — Agente em Tempo Real (`agent/`):** **Go 1.27** em arquitetura Hexagonal (*Ports & Adapters*), `pgx/v5`, `chi/v5`, worker de auditoria assíncrono em background e porta `NLUExtractor` totalmente desacoplada do núcleo de negócio (padrão: **Google Gemini** com *Structured Output*).
+- **Fluxo B — Agente em Tempo Real (`agent/`):** **Go 1.27** em arquitetura Hexagonal (*Ports & Adapters*), `pgx/v5`, `chi/v5`, worker de auditoria assíncrono em background, endpoints `/v1/reports/*` e porta `NLUExtractor` totalmente desacoplada do núcleo de negócio (padrão: **Google Gemini** com *Structured Output*).
+- **Frontend de Relatórios (`web/`):** **React 19.3** + **Vite 8.4** + **TypeScript 7** servido via Nginx 1.27 com proxy `/api/` → `agent:8080`, exibindo Visão Geral & FinOps, Qualidade de Dados & Quarentena, Auditoria & Segurança (5 blocos PRD) e Avaliação (Matriz de Confusão).
 
 ## Estrutura de Pastas de Dados (`input/` e `output/`)
 
 O projeto utiliza duas pastas locais na raiz do repositório — **ambas ignoradas pelo Git** (apenas `.gitkeep` é versionado):
 
 - **`input/`**: onde você deve extrair o arquivo ZIP da base (`base_candidato.zip`) contendo `comprovantes/`, `pedidos/`, `centros_de_custo.xlsx` e `treino/`.
-- **`output/`**: onde são gravados automaticamente todos os artefatos gerados (`predicoes.csv`, `data_quality_report.md`/`.json`, `finops_security_report.md`/`.json`, `audit_events.jsonl` e eventual fallback local de auditoria).
+- **`output/`**: onde são gravados automaticamente todos os artefatos gerados (`predicoes.csv`, `data_quality_report.md`/`.json`, `eval_report.json`, `finops_security_report.md`/`.json`, `audit_events.jsonl` e eventual fallback local de auditoria).
 
 ## Arquitetura
 
 Veja os detalhes em [docs/architecture.md](docs/architecture.md) e [docs/adr/001-polyglot-python-go-postgres.md](docs/adr/001-polyglot-python-go-postgres.md).
 
-- **Docker Compose (`make up`):** sobe juntos o **PostgreSQL 19** (`postgres`, aplicando automaticamente as migrations SQL) e o **Agente Go 1.27** (`agent`, expondo a API HTTP em `http://127.0.0.1:8080`).
+- **Docker Compose (`make up`):** sobe juntos o **PostgreSQL 19** (`postgres`), o **Agente Go 1.27** (`agent`, API HTTP em `http://127.0.0.1:8080`) e o **Frontend React 19.3** (`web`, painel de relatórios em `http://127.0.0.1:3000`).
 - **Comandos separados:** **ETL (`make etl`)**, **Replay HTTP real (`make replay`)**, **Avaliação (`make eval`)** e **Exportação de Auditoria/FinOps (`make export-audit`)** rodam sob demanda como comandos independentes.
 
 ## Segurança e Governança do Repositório
@@ -44,14 +45,12 @@ unzip /caminho/para/base_candidato.zip -d ./input
 ```
 > O ETL e o *replay* detectam automaticamente tanto `./input/base_candidato/...` quanto os arquivos extraídos diretamente em `./input/...`.
 
-### 3. Subir Banco (PostgreSQL 19) e Agente (Go 1.27) via Docker Compose
+### 3. Subir Banco (PostgreSQL 19), Agente (Go 1.27) e Painel (React 19.3) via Docker Compose
 ```bash
 make up
 ```
-Verifique se a API do agente está saudável:
-```bash
-curl http://127.0.0.1:8080/healthz
-```
+- **Painel de Relatórios (React 19.3):** `http://localhost:3000`
+- **Healthcheck da API Go:** `http://localhost:8080/healthz`
 
 ### 4. Executar o Fluxo A (ETL Python 3.15 + Relatório de Qualidade)
 Processa os 175 arquivos legados em `input/`, carrega a base saneada no PostgreSQL 19 e gera `output/data_quality_report.md` e `output/data_quality_report.json`:

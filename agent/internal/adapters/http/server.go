@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -11,20 +12,24 @@ import (
 	"github.com/matheusrochame/finance-agent/agent/internal/adapters/channels"
 	"github.com/matheusrochame/finance-agent/agent/internal/app"
 	"github.com/matheusrochame/finance-agent/agent/internal/domain"
+	"github.com/matheusrochame/finance-agent/agent/internal/reports"
 )
 
-// Server exposes stateless real-time ingestion endpoints for all 3 channels.
+// Server exposes stateless real-time ingestion endpoints for all 3 channels plus read-only report APIs.
 type Server struct {
 	pipeline *app.Pipeline
+	reports  reports.Provider
 	router   chi.Router
 }
 
-func New(pipeline *app.Pipeline) *Server {
+func New(pipeline *app.Pipeline, reportsProvider reports.Provider) *Server {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
+	r.Use(corsMiddleware)
 
 	s := &Server{
 		pipeline: pipeline,
+		reports:  reportsProvider,
 		router:   r,
 	}
 
@@ -32,11 +37,30 @@ func New(pipeline *app.Pipeline) *Server {
 	r.Post("/v1/ingest/csv", s.handleCSV)
 	r.Post("/v1/ingest/slack", s.handleSlack)
 	r.Post("/v1/ingest/email", s.handleEmail)
+
+	r.Get("/v1/reports/overview", s.handleReportOverview)
+	r.Get("/v1/reports/data-quality", s.handleReportDataQuality)
+	r.Get("/v1/reports/quarantine", s.handleReportQuarantine)
+	r.Get("/v1/reports/audit-events", s.handleReportAuditEvents)
+	r.Get("/v1/reports/eval", s.handleReportEval)
 	return s
 }
 
 func (s *Server) Handler() http.Handler {
 	return s.router
+}
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Pedido-ID")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -101,6 +125,87 @@ func (s *Server) handleEmail(w http.ResponseWriter, r *http.Request) {
 	s.processAndRespond(w, r, req)
 }
 
+func (s *Server) handleReportOverview(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "reports service unavailable"})
+		return
+	}
+	data, err := s.reports.Overview(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
+}
+
+func (s *Server) handleReportDataQuality(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "reports service unavailable"})
+		return
+	}
+	data, err := s.reports.DataQuality(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
+}
+
+func (s *Server) handleReportQuarantine(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "reports service unavailable"})
+		return
+	}
+	q := r.URL.Query()
+	page, err := s.reports.Quarantine(r.Context(), reports.QuarantineFilter{
+		Reason: q.Get("reason"),
+		Format: q.Get("format"),
+		Query:  q.Get("q"),
+		Limit:  parseIntParam(q.Get("limit"), 50),
+		Offset: parseIntParam(q.Get("offset"), 0),
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) handleReportAuditEvents(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "reports service unavailable"})
+		return
+	}
+	q := r.URL.Query()
+	page, err := s.reports.AuditEvents(r.Context(), reports.AuditFilter{
+		Acao:      q.Get("acao"),
+		Canal:     q.Get("canal"),
+		Seguranca: q.Get("seguranca"),
+		Qualidade: q.Get("qualidade"),
+		Query:     q.Get("q"),
+		Limit:     parseIntParam(q.Get("limit"), 50),
+		Offset:    parseIntParam(q.Get("offset"), 0),
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) handleReportEval(w http.ResponseWriter, r *http.Request) {
+	if s.reports == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "reports service unavailable"})
+		return
+	}
+	data, err := s.reports.Eval(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, data)
+}
+
 func (s *Server) processAndRespond(w http.ResponseWriter, r *http.Request, req domain.NormalizedRequest) {
 	decision, err := s.pipeline.Process(r.Context(), req)
 	if err != nil {
@@ -108,6 +213,17 @@ func (s *Server) processAndRespond(w http.ResponseWriter, r *http.Request, req d
 		return
 	}
 	writeJSON(w, http.StatusOK, decision)
+}
+
+func parseIntParam(raw string, fallback int) int {
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		return fallback
+	}
+	return v
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

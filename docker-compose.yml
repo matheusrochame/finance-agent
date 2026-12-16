@@ -31,6 +31,7 @@ services:
       AGENT_HTTP_ADDR: 0.0.0.0:8080
       AGENT_READ_DATABASE_URL: postgres://finance_agent_ro:finance_ro_password@postgres:5432/${POSTGRES_DB:-finance_agent}?sslmode=disable
       AGENT_AUDIT_DATABASE_URL: postgres://finance_audit_writer:finance_audit_password@postgres:5432/${POSTGRES_DB:-finance_agent}?sslmode=disable
+      OUTPUT_DIR: /app/output
       AUDIT_FALLBACK_PATH: /app/output/audit_fallback.jsonl
       NLU_PROVIDER: ${NLU_PROVIDER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -46,6 +47,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: finance-agent-web
+    restart: unless-stopped
+    depends_on:
+      agent:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
 volumes:
   postgres_data:

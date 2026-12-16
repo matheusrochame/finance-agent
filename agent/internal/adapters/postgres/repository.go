@@ -56,6 +56,10 @@ func (r *Repository) Close() {
 	}
 }
 
+func (r *Repository) Pool() *pgxpool.Pool {
+	return r.pool
+}
+
 func (r *Repository) warmRequesterCache(ctx context.Context) error {
 	rows, err := r.pool.Query(ctx, `SELECT email, nome, area, id_slack FROM consulta.solicitantes`)
 	if err != nil {

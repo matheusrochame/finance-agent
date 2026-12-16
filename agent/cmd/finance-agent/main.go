@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/matheusrochame/finance-agent/agent/internal/eval"
 	"github.com/matheusrochame/finance-agent/agent/internal/ports"
 	"github.com/matheusrochame/finance-agent/agent/internal/replay"
+	"github.com/matheusrochame/finance-agent/agent/internal/reports"
 )
 
 func main() {
@@ -53,6 +55,7 @@ func runServe(args []string) error {
 	addr := fs.String("addr", envOr("AGENT_HTTP_ADDR", "127.0.0.1:8080"), "HTTP listen address")
 	readDSN := fs.String("read-dsn", envOr("AGENT_READ_DATABASE_URL", "postgres://finance_agent_ro:finance_ro_password@127.0.0.1:5432/finance_agent?sslmode=disable"), "PostgreSQL read-only DSN (schema consulta)")
 	auditDSN := fs.String("audit-dsn", envOr("AGENT_AUDIT_DATABASE_URL", "postgres://finance_audit_writer:finance_audit_password@127.0.0.1:5432/finance_agent?sslmode=disable"), "PostgreSQL append-only DSN (schema auditoria)")
+	outputDir := fs.String("output-dir", envOr("OUTPUT_DIR", "./output"), "Directory containing generated JSON reports (data_quality_report.json, eval_report.json)")
 	fallbackPath := fs.String("audit-fallback", envOr("AUDIT_FALLBACK_PATH", "./output/audit_fallback.jsonl"), "Local JSONL fallback path for background audit")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -88,9 +91,10 @@ func runServe(args []string) error {
 	}
 
 	pipeline := app.NewPipeline(repo, extractor, auditSink)
+	reportSvc := reports.NewService(repo.Pool(), *outputDir)
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           httpserver.New(pipeline).Handler(),
+		Handler:           httpserver.New(pipeline, reportSvc).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -145,6 +149,7 @@ func runEval(args []string) error {
 	fs := flag.NewFlagSet("eval", flag.ExitOnError)
 	predPath := fs.String("predictions", "./output/predicoes.csv", "Path to generated predicoes.csv")
 	gtPath := fs.String("ground-truth", "", "Path to ground-truth CSV (train_140.csv or holdout_60.csv)")
+	outJSON := fs.String("out-json", "", "Optional path to persist evaluation report JSON (e.g. ./output/eval_report.json)")
 	summaryOnly := fs.Bool("summary-only", false, "Omit individual mismatches (for blind holdout evaluation)")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -158,6 +163,14 @@ func runEval(args []string) error {
 		return err
 	}
 	b, _ := json.MarshalIndent(rep, "", "  ")
+	if *outJSON != "" {
+		if err := os.MkdirAll(filepath.Dir(*outJSON), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(*outJSON, b, 0o644); err != nil {
+			return err
+		}
+	}
 	fmt.Println(string(b))
 	if !rep.BlockingKPIsPassed {
 		return fmt.Errorf("BLOCKING KPI FAILURE: permission_violations=%d bank_data_leaks=%d", rep.PermissionViolations, rep.BankDataLeaks)
