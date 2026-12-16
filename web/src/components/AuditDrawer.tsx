@@ -6,9 +6,10 @@ import { ActionBadge, ChannelBadge, SecurityBadge } from './StatusBadge';
 interface AuditDrawerProps {
   event: AuditEvent | null;
   onClose: () => void;
+  onFilterThread?: (threadId: string) => void;
 }
 
-export function AuditDrawer({ event, onClose }: AuditDrawerProps) {
+export function AuditDrawer({ event, onClose, onFilterThread }: AuditDrawerProps) {
   useEffect(() => {
     if (!event) return;
     const onKey = (e: KeyboardEvent) => {
@@ -39,6 +40,9 @@ export function AuditDrawer({ event, onClose }: AuditDrawerProps) {
               </span>
               <ActionBadge acao={event.acao} />
               <ChannelBadge canal={event.canal} />
+              {event.thread_id && (
+                <span className="badge info mono">Turno {event.turn_number ?? 1}</span>
+              )}
             </div>
             <div className="panel-subtitle mono" style={{ marginTop: 4 }}>
               event_id: {event.event_id}
@@ -72,6 +76,28 @@ export function AuditDrawer({ event, onClose }: AuditDrawerProps) {
                   {fmtDateTime(event.recebido_em)} → {fmtDateTime(event.concluido_em)}
                 </span>
               </div>
+              {event.thread_id && (
+                <div className="kv-item" style={{ gridColumn: '1 / -1' }}>
+                  <span className="kv-label">Thread Multi-Turno</span>
+                  <span className="kv-val mono" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>
+                      {event.thread_id} (Turno {event.turn_number ?? 1})
+                    </span>
+                    {onFilterThread && (
+                      <button
+                        type="button"
+                        className="btn btn-xs"
+                        onClick={() => {
+                          onFilterThread(event.thread_id!);
+                          onClose();
+                        }}
+                      >
+                        Filtrar thread
+                      </button>
+                    )}
+                  </span>
+                </div>
+              )}
             </div>
           </section>
 

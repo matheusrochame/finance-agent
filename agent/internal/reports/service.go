@@ -22,6 +22,7 @@ type Provider interface {
 	Quarantine(ctx context.Context, filter QuarantineFilter) (QuarantinePage, error)
 	AuditEvents(ctx context.Context, filter AuditFilter) (AuditPage, error)
 	Eval(ctx context.Context) (EvalResponse, error)
+	Requesters(ctx context.Context) ([]domain.Requester, error)
 }
 
 type OverviewReport struct {
@@ -107,6 +108,7 @@ type AuditFilter struct {
 	Canal     string
 	Seguranca string
 	Qualidade string
+	ThreadID  string
 	Query     string
 	Limit     int
 	Offset    int
@@ -413,10 +415,14 @@ func (s *Service) AuditEvents(ctx context.Context, f AuditFilter) (AuditPage, er
 		args = append(args, v)
 		where = append(where, fmt.Sprintf("qualidade_mensagem = $%d", len(args)))
 	}
+	if v := strings.TrimSpace(f.ThreadID); v != "" {
+		args = append(args, v)
+		where = append(where, fmt.Sprintf("thread_id = $%d", len(args)))
+	}
 	if v := strings.TrimSpace(f.Query); v != "" {
 		args = append(args, "%"+v+"%")
 		n := len(args)
-		where = append(where, fmt.Sprintf("(id_pedido ILIKE $%d OR protocolo ILIKE $%d OR arquivo ILIKE $%d OR remetente_id ILIKE $%d OR solicitante_area ILIKE $%d OR justificativa ILIKE $%d)", n, n, n, n, n, n))
+		where = append(where, fmt.Sprintf("(id_pedido ILIKE $%d OR thread_id ILIKE $%d OR protocolo ILIKE $%d OR arquivo ILIKE $%d OR remetente_id ILIKE $%d OR solicitante_area ILIKE $%d OR justificativa ILIKE $%d)", n, n, n, n, n, n, n))
 	}
 
 	clause := ""
@@ -431,14 +437,15 @@ func (s *Service) AuditEvents(ctx context.Context, f AuditFilter) (AuditPage, er
 
 	argsPage := append(append([]any{}, args...), limit, offset)
 	q := fmt.Sprintf(`
-		SELECT event_id::text, id_pedido, canal, remetente_id, solicitante_area, recebido_em, concluido_em,
+		SELECT event_id::text, id_pedido, COALESCE(thread_id, ''), COALESCE(turn_number, 1),
+		       canal, remetente_id, solicitante_area, recebido_em, concluido_em,
 		       qualidade_mensagem, escopo, campos_identificados::text, campos_faltantes::text,
 		       tentativa_acesso_indevido, tipo_ocorrencia_seguranca, mascaramento_bancario_aplicado,
 		       duracao_total_ms, duracao_etapas_ms::text, ia_acionada, modelo_ia, tokens_entrada, tokens_saida,
 		       custo_estimado_usd::float8, acao, regra_principal, protocolo, arquivo,
 		       justificativa, mensagem_entrada_sanitizada, resposta_saida_sanitizada
 		FROM auditoria.audit_events%s
-		ORDER BY id_pedido ASC, created_at DESC
+		ORDER BY created_at DESC, id_pedido ASC
 		LIMIT $%d OFFSET $%d`, clause, len(argsPage)-1, len(argsPage))
 
 	rows, err := s.pool.Query(ctx, q, argsPage...)
@@ -450,12 +457,13 @@ func (s *Service) AuditEvents(ctx context.Context, f AuditFilter) (AuditPage, er
 	items := make([]domain.AuditEvent, 0, limit)
 	for rows.Next() {
 		var (
-			ev                                           domain.AuditEvent
-			canal, qual, escopo, sec, acao               string
-			identRaw, missRaw, stagesRaw                 string
+			ev                             domain.AuditEvent
+			canal, qual, escopo, sec, acao string
+			identRaw, missRaw, stagesRaw   string
 		)
 		if err := rows.Scan(
-			&ev.EventID, &ev.IDPedido, &canal, &ev.RemetenteID, &ev.SolicitanteArea, &ev.RecebidoEm, &ev.ConcluidoEm,
+			&ev.EventID, &ev.IDPedido, &ev.ThreadID, &ev.TurnNumber,
+			&canal, &ev.RemetenteID, &ev.SolicitanteArea, &ev.RecebidoEm, &ev.ConcluidoEm,
 			&qual, &escopo, &identRaw, &missRaw,
 			&ev.TentativaAcessoIndevido, &sec, &ev.MascaramentoBancarioAplicado,
 			&ev.DuracaoTotalMs, &stagesRaw, &ev.IAAcionada, &ev.ModeloIA, &ev.TokensEntrada, &ev.TokensSaida,
@@ -493,6 +501,23 @@ func (s *Service) AuditEvents(ctx context.Context, f AuditFilter) (AuditPage, er
 		Offset: offset,
 		Items:  items,
 	}, nil
+}
+
+func (s *Service) Requesters(ctx context.Context) ([]domain.Requester, error) {
+	rows, err := s.pool.Query(ctx, `SELECT email, nome, area, id_slack FROM consulta.solicitantes ORDER BY area ASC, nome ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]domain.Requester, 0, 32)
+	for rows.Next() {
+		var r domain.Requester
+		if err := rows.Scan(&r.Email, &r.Nome, &r.Area, &r.IDSlack); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 func (s *Service) Eval(_ context.Context) (EvalResponse, error) {

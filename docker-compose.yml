@@ -35,9 +35,11 @@ services:
       AUDIT_FALLBACK_PATH: /app/output/audit_fallback.jsonl
       NLU_PROVIDER: ${NLU_PROVIDER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-15}
       GEMINI_RATE_LIMIT_RPS: ${GEMINI_RATE_LIMIT_RPS:-10}
+      CONVERSATION_TTL_HOURS: ${CONVERSATION_TTL_HOURS:-24}
+      CONVERSATION_MAX_TURNS: ${CONVERSATION_MAX_TURNS:-3}
     ports:
       - "${AGENT_PORT:-8080}:8080"
     volumes:

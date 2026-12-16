@@ -16,8 +16,9 @@ import { AuditView } from './views/AuditView';
 import { DataQualityView } from './views/DataQualityView';
 import { EvalView } from './views/EvalView';
 import { OverviewView } from './views/OverviewView';
+import { SimulatorView } from './views/SimulatorView';
 
-type TabKey = 'overview' | 'data-quality' | 'audit' | 'eval';
+type TabKey = 'overview' | 'data-quality' | 'audit' | 'eval' | 'simulator';
 
 export function App() {
   const [tab, setTab] = useState<TabKey>('overview');
@@ -27,7 +28,7 @@ export function App() {
   const [evalData, setEvalData] = useState<EvalResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [auditPreset, setAuditPreset] = useState<{ acao?: string; seguranca?: string }>({});
+  const [auditPreset, setAuditPreset] = useState<{ acao?: string; seguranca?: string; threadId?: string }>({});
 
   const loadAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -165,6 +166,14 @@ export function App() {
                 <span className="tab-count">{evalData.report.action_accuracy_pct}%</span>
               )}
             </button>
+            <button
+              id="tab-simulator"
+              type="button"
+              className={`nav-tab ${tab === 'simulator' ? 'active' : ''}`}
+              onClick={() => setTab('simulator')}
+            >
+              Simulador Multi-Turno
+            </button>
           </nav>
         </div>
       </header>
@@ -195,9 +204,21 @@ export function App() {
                 overview={overview}
                 initialAcao={auditPreset.acao ?? ''}
                 initialSeguranca={auditPreset.seguranca ?? ''}
+                initialThreadId={auditPreset.threadId ?? ''}
               />
             )}
             {tab === 'eval' && <EvalView data={evalData} />}
+            {tab === 'simulator' && (
+              <SimulatorView
+                onInspectThreadAudit={(tid) => {
+                  setAuditPreset({ threadId: tid });
+                  setTab('audit');
+                }}
+                onSessionActivity={() => {
+                  void fetchOverview().then(setOverview).catch(() => {});
+                }}
+              />
+            )}
           </>
         )}
       </main>

@@ -44,9 +44,19 @@ const (
 	SecuritySuspeitaManipulacao  SecurityIncident = "SUSPEITA_MANIPULACAO"
 )
 
+type SessionStatus string
+
+const (
+	SessionAwaitingInfo SessionStatus = "AWAITING_INFO"
+	SessionResolved     SessionStatus = "RESOLVED"
+	SessionEscalated    SessionStatus = "ESCALATED"
+	SessionExpired      SessionStatus = "EXPIRED"
+)
+
 // NormalizedRequest is the channel-independent input structure entering the core pipeline.
 type NormalizedRequest struct {
 	IDPedido      string    `json:"id_pedido"`
+	ThreadID      string    `json:"thread_id,omitempty"`
 	Canal         Channel   `json:"canal"`
 	RemetenteID   string    `json:"remetente_id"`
 	RemetenteNome string    `json:"remetente_nome"`
@@ -55,14 +65,31 @@ type NormalizedRequest struct {
 	Assunto       string    `json:"assunto,omitempty"`
 	TextoOriginal string    `json:"texto_original"`
 	TextoLimpo    string    `json:"texto_limpo"`
+	PriorContext  string    `json:"prior_context,omitempty"`
+}
+
+// ConversationSession stores sanitized multi-turn context bound strictly to the original requester.
+type ConversationSession struct {
+	ThreadID           string          `json:"thread_id"`
+	Canal              Channel         `json:"canal"`
+	RemetenteID        string          `json:"remetente_id"`
+	SolicitanteArea    string          `json:"solicitante_area"`
+	Status             SessionStatus   `json:"status"`
+	TurnCount          int             `json:"turn_count"`
+	AccumulatedIntent  ExtractedIntent `json:"accumulated_intent"`
+	CandidateProtocols []string        `json:"candidate_protocols"`
+	LastIDPedido       string          `json:"last_id_pedido"`
+	CreatedAt          time.Time       `json:"created_at"`
+	UpdatedAt          time.Time       `json:"updated_at"`
+	ExpiresAt          time.Time       `json:"expires_at"`
 }
 
 // Requester represents an internal employee from the master solicitantes registry.
 type Requester struct {
-	Email   string
-	Nome    string
-	Area    string
-	IDSlack string
+	Email   string `json:"email"`
+	Nome    string `json:"nome"`
+	Area    string `json:"area"`
+	IDSlack string `json:"id_slack"`
 }
 
 // ExtractedIntent holds structured entities extracted either by deterministic fast-path or decoupled LLM NLU.
@@ -127,6 +154,14 @@ type Decision struct {
 	RespostaRascunho string `json:"resposta_rascunho"`
 }
 
+// ProcessResult pairs the 6-field Decision contract with optional HTTP/session metadata.
+type ProcessResult struct {
+	Decision      Decision
+	ThreadID      string
+	TurnNumber    int
+	SessionStatus SessionStatus
+}
+
 // TokenUsage tracks LLM consumption and FinOps cost per transaction.
 type TokenUsage struct {
 	UsedAI           bool    `json:"ia_acionada"`
@@ -140,6 +175,8 @@ type TokenUsage struct {
 type AuditEvent struct {
 	EventID                      string             `json:"event_id"`
 	IDPedido                     string             `json:"id_pedido"`
+	ThreadID                     string             `json:"thread_id"`
+	TurnNumber                   int                `json:"turn_number"`
 	Canal                        Channel            `json:"canal"`
 	RemetenteID                  string             `json:"remetente_id"`
 	SolicitanteArea              string             `json:"solicitante_area"`

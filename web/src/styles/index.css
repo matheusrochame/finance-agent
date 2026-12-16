@@ -876,3 +876,147 @@ select {
     grid-template-columns: 1fr;
   }
 }
+
+/* Multi-Turn Thread Badges & Simulator */
+.btn-xs {
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
+.thread-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--info-text);
+  background: var(--info-bg);
+  padding: 1px 6px;
+  border-radius: 999px;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.sim-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 220px;
+}
+
+.simulator-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.sim-chat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chat-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 200px;
+  max-height: 460px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.chat-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  padding: 28px 20px;
+  color: var(--ink-muted);
+  margin: auto 0;
+}
+
+.chat-turn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-bubble {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-bubble.user {
+  background: var(--brand-soft);
+  border-color: hsl(214, 42%, 84%);
+  margin-left: 32px;
+}
+
+.chat-bubble.agent {
+  background: var(--bg-surface);
+  margin-right: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.chat-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.chat-text {
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  white-space: pre-wrap;
+}
+
+.sim-receipt-chip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
+.chat-justificativa {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.sim-composer {
+  display: flex;
+  gap: 10px;
+}
+
+@media (max-width: 1024px) {
+  .simulator-grid {
+    grid-template-columns: 1fr;
+  }
+}

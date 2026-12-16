@@ -131,17 +131,17 @@ func (s *AsyncPostgresSink) runWorker() {
 
 const insertAuditSQL = `
 INSERT INTO auditoria.audit_events (
-	event_id, id_pedido, canal, remetente_id, solicitante_area, recebido_em, concluido_em,
+	event_id, id_pedido, thread_id, turn_number, canal, remetente_id, solicitante_area, recebido_em, concluido_em,
 	qualidade_mensagem, escopo, campos_identificados, campos_faltantes,
 	tentativa_acesso_indevido, tipo_ocorrencia_seguranca, mascaramento_bancario_aplicado,
 	duracao_total_ms, duracao_etapas_ms, ia_acionada, modelo_ia, tokens_entrada, tokens_saida, custo_estimado_usd,
 	acao, regra_principal, protocolo, arquivo, justificativa, mensagem_entrada_sanitizada, resposta_saida_sanitizada
 ) VALUES (
-	$1, $2, $3, $4, $5, $6, $7,
-	$8, $9, $10::jsonb, $11::jsonb,
-	$12, $13, $14,
-	$15, $16::jsonb, $17, $18, $19, $20, $21,
-	$22, $23, $24, $25, $26, $27, $28
+	$1, $2, $3, $4, $5, $6, $7, $8, $9,
+	$10, $11, $12::jsonb, $13::jsonb,
+	$14, $15, $16,
+	$17, $18::jsonb, $19, $20, $21, $22, $23,
+	$24, $25, $26, $27, $28, $29, $30
 ) ON CONFLICT (event_id) DO NOTHING`
 
 func (s *AsyncPostgresSink) insertBatch(events []domain.AuditEvent) error {
@@ -156,9 +156,13 @@ func (s *AsyncPostgresSink) insertBatch(events []domain.AuditEvent) error {
 		identJSON, _ := json.Marshal(ev.CamposIdentificados)
 		missJSON, _ := json.Marshal(ev.CamposFaltantes)
 		stagesJSON, _ := json.Marshal(ev.DuracaoEtapasMs)
+		turn := ev.TurnNumber
+		if turn <= 0 {
+			turn = 1
+		}
 		pgBatch.Queue(
 			insertAuditSQL,
-			ev.EventID, ev.IDPedido, string(ev.Canal), ev.RemetenteID, ev.SolicitanteArea, ev.RecebidoEm, ev.ConcluidoEm,
+			ev.EventID, ev.IDPedido, ev.ThreadID, turn, string(ev.Canal), ev.RemetenteID, ev.SolicitanteArea, ev.RecebidoEm, ev.ConcluidoEm,
 			string(ev.QualidadeMensagem), string(ev.Escopo), string(identJSON), string(missJSON),
 			ev.TentativaAcessoIndevido, string(ev.TipoOcorrenciaSeguranca), ev.MascaramentoBancarioAplicado,
 			ev.DuracaoTotalMs, string(stagesJSON), ev.IAAcionada, ev.ModeloIA, ev.TokensEntrada, ev.TokensSaida, ev.CustoEstimadoUSD,

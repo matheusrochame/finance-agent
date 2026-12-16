@@ -10,13 +10,20 @@ interface AuditViewProps {
   overview: OverviewReport | null;
   initialAcao?: string;
   initialSeguranca?: string;
+  initialThreadId?: string;
 }
 
-export function AuditView({ overview, initialAcao = '', initialSeguranca = '' }: AuditViewProps) {
+export function AuditView({
+  overview,
+  initialAcao = '',
+  initialSeguranca = '',
+  initialThreadId = '',
+}: AuditViewProps) {
   const [acao, setAcao] = useState(initialAcao);
   const [canal, setCanal] = useState('');
   const [seguranca, setSeguranca] = useState(initialSeguranca);
   const [qualidade, setQualidade] = useState('');
+  const [threadId, setThreadId] = useState(initialThreadId);
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<AuditPage | null>(null);
@@ -28,21 +35,25 @@ export function AuditView({ overview, initialAcao = '', initialSeguranca = '' }:
   useEffect(() => {
     setAcao(initialAcao);
     setSeguranca(initialSeguranca);
+    setThreadId(initialThreadId);
     setOffset(0);
-  }, [initialAcao, initialSeguranca]);
+  }, [initialAcao, initialSeguranca, initialThreadId]);
 
   useEffect(() => {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
-    fetchAuditEvents({ acao, canal, seguranca, qualidade, q: query, limit, offset }, ctrl.signal)
+    fetchAuditEvents(
+      { acao, canal, seguranca, qualidade, thread_id: threadId, q: query, limit, offset },
+      ctrl.signal,
+    )
       .then((res) => setPage(res))
       .catch((err: unknown) => {
         if (err instanceof Error && err.name !== 'AbortError') setError(err.message);
       })
       .finally(() => setLoading(false));
     return () => ctrl.abort();
-  }, [acao, canal, seguranca, qualidade, query, offset]);
+  }, [acao, canal, seguranca, qualidade, threadId, query, offset]);
 
   if (overview && overview.total_audited_events === 0) {
     return (
@@ -110,6 +121,18 @@ export function AuditView({ overview, initialAcao = '', initialSeguranca = '' }:
               setOffset(0);
             }}
           />
+          <input
+            id="audit-filter-thread"
+            className="input mono"
+            style={{ maxWidth: 210 }}
+            type="search"
+            placeholder="Thread ID..."
+            value={threadId}
+            onChange={(e) => {
+              setThreadId(e.target.value);
+              setOffset(0);
+            }}
+          />
           <select
             id="audit-filter-acao"
             className="select"
@@ -169,7 +192,7 @@ export function AuditView({ overview, initialAcao = '', initialSeguranca = '' }:
             <option value="AMBIGUA">AMBIGUA</option>
             <option value="INCOMPLETA">INCOMPLETA</option>
           </select>
-          {(acao || canal || seguranca || qualidade || query) && (
+          {(acao || canal || seguranca || qualidade || threadId || query) && (
             <button
               id="btn-clear-audit-filters"
               type="button"
@@ -179,6 +202,7 @@ export function AuditView({ overview, initialAcao = '', initialSeguranca = '' }:
                 setCanal('');
                 setSeguranca('');
                 setQualidade('');
+                setThreadId('');
                 setQuery('');
                 setOffset(0);
               }}
@@ -224,7 +248,13 @@ export function AuditView({ overview, initialAcao = '', initialSeguranca = '' }:
                     onClick={() => setSelected(ev)}
                   >
                     <td className="mono" style={{ fontWeight: 600 }}>
-                      {ev.id_pedido}
+                      <div>{ev.id_pedido}</div>
+                      {ev.thread_id && (
+                        <div className="thread-mini">
+                          <span>T{ev.turn_number ?? 1}</span>
+                          <span>{ev.thread_id}</span>
+                        </div>
+                      )}
                     </td>
                     <td>
                       <ChannelBadge canal={ev.canal} />
@@ -276,7 +306,14 @@ export function AuditView({ overview, initialAcao = '', initialSeguranca = '' }:
         )}
       </section>
 
-      <AuditDrawer event={selected} onClose={() => setSelected(null)} />
+      <AuditDrawer
+        event={selected}
+        onClose={() => setSelected(null)}
+        onFilterThread={(tid) => {
+          setThreadId(tid);
+          setOffset(0);
+        }}
+      />
     </div>
   );
 }

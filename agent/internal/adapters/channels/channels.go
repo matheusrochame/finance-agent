@@ -33,6 +33,7 @@ var (
 // CSVPayload matches one real-time request coming from the Form/CSV channel.
 type CSVPayload struct {
 	IDPedido    string `json:"id_pedido"`
+	ThreadID    string `json:"thread_id,omitempty"`
 	DataHora    string `json:"data_hora"`
 	Solicitante string `json:"solicitante"`
 	Email       string `json:"email"`
@@ -43,6 +44,8 @@ type CSVPayload struct {
 // SlackPayload matches one real-time event coming from Slack.
 type SlackPayload struct {
 	PedidoID string `json:"pedido_id"`
+	ThreadTS string `json:"thread_ts,omitempty"`
+	ThreadID string `json:"thread_id,omitempty"`
 	TS       string `json:"ts"`
 	User     string `json:"user"`
 	UserName string `json:"user_name"`
@@ -52,6 +55,7 @@ type SlackPayload struct {
 // EmailPayload wraps a raw .eml file payload with its id_pedido.
 type EmailPayload struct {
 	IDPedido string `json:"id_pedido"`
+	ThreadID string `json:"thread_id,omitempty"`
 	RawEML   string `json:"raw_eml"`
 }
 
@@ -67,6 +71,7 @@ func NormalizeCSV(p CSVPayload) (domain.NormalizedRequest, error) {
 	clean := cleanWhitespace(p.Texto)
 	return domain.NormalizedRequest{
 		IDPedido:      strings.TrimSpace(p.IDPedido),
+		ThreadID:      strings.TrimSpace(p.ThreadID),
 		Canal:         domain.ChannelCSV,
 		RemetenteID:   strings.ToLower(strings.TrimSpace(p.Email)),
 		RemetenteNome: strings.TrimSpace(p.Solicitante),
@@ -84,8 +89,13 @@ func NormalizeSlack(p SlackPayload) (domain.NormalizedRequest, error) {
 	}
 	ts := parseSlackTS(p.TS)
 	clean := cleanSlackText(p.Text)
+	threadID := strings.TrimSpace(p.ThreadID)
+	if threadID == "" {
+		threadID = strings.TrimSpace(p.ThreadTS)
+	}
 	return domain.NormalizedRequest{
 		IDPedido:      strings.TrimSpace(p.PedidoID),
+		ThreadID:      threadID,
 		Canal:         domain.ChannelSlack,
 		RemetenteID:   strings.TrimSpace(p.User),
 		RemetenteNome: strings.TrimSpace(p.UserName),
@@ -95,7 +105,7 @@ func NormalizeSlack(p SlackPayload) (domain.NormalizedRequest, error) {
 	}, nil
 }
 
-// NormalizeEmail parses a raw .eml message, preserving sender, temporal anchor, and noise-stripped body.
+// NormalizeEmail parses a raw .eml message, preserving sender, temporal anchor, thread headers, and noise-stripped body.
 func NormalizeEmail(idPedido string, rawEML []byte) (domain.NormalizedRequest, error) {
 	if strings.TrimSpace(idPedido) == "" {
 		return domain.NormalizedRequest{}, fmt.Errorf("email payload missing id_pedido")
@@ -122,6 +132,9 @@ func NormalizeEmail(idPedido string, rawEML []byte) (domain.NormalizedRequest, e
 		}
 	}
 
+	// Correlate email threads via References root -> In-Reply-To -> Message-ID.
+	threadID := extractEmailThreadID(msg.Header)
+
 	subject := decodeMIMEHeader(msg.Header.Get("Subject"))
 	body, err := extractEmailBody(msg)
 	if err != nil {
@@ -131,6 +144,7 @@ func NormalizeEmail(idPedido string, rawEML []byte) (domain.NormalizedRequest, e
 	clean := cleanEmailBody(body)
 	return domain.NormalizedRequest{
 		IDPedido:      strings.TrimSpace(idPedido),
+		ThreadID:      threadID,
 		Canal:         domain.ChannelEmail,
 		RemetenteID:   senderEmail,
 		RemetenteNome: senderName,
@@ -139,6 +153,19 @@ func NormalizeEmail(idPedido string, rawEML []byte) (domain.NormalizedRequest, e
 		TextoOriginal: body,
 		TextoLimpo:    clean,
 	}, nil
+}
+
+func extractEmailThreadID(h mail.Header) string {
+	if refs := strings.Fields(h.Get("References")); len(refs) > 0 {
+		return strings.Trim(refs[0], "<>")
+	}
+	if inReply := strings.TrimSpace(h.Get("In-Reply-To")); inReply != "" {
+		return strings.Trim(inReply, "<>")
+	}
+	if msgID := strings.TrimSpace(h.Get("Message-ID")); msgID != "" {
+		return strings.Trim(msgID, "<>")
+	}
+	return ""
 }
 
 func extractEmailBody(msg *mail.Message) (string, error) {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/matheusrochame/finance-agent/agent/internal/adapters/audit"
+	"github.com/matheusrochame/finance-agent/agent/internal/adapters/conversations"
 	httpserver "github.com/matheusrochame/finance-agent/agent/internal/adapters/http"
 	"github.com/matheusrochame/finance-agent/agent/internal/adapters/nlu"
 	"github.com/matheusrochame/finance-agent/agent/internal/adapters/postgres"
@@ -53,7 +54,7 @@ func main() {
 func runServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	addr := fs.String("addr", envOr("AGENT_HTTP_ADDR", "127.0.0.1:8080"), "HTTP listen address")
-	readDSN := fs.String("read-dsn", envOr("AGENT_READ_DATABASE_URL", "postgres://finance_agent_ro:finance_ro_password@127.0.0.1:5432/finance_agent?sslmode=disable"), "PostgreSQL read-only DSN (schema consulta)")
+	readDSN := fs.String("read-dsn", envOr("AGENT_READ_DATABASE_URL", "postgres://finance_agent_ro:finance_ro_password@127.0.0.1:5432/finance_agent?sslmode=disable"), "PostgreSQL read-only DSN (schema consulta + conversas)")
 	auditDSN := fs.String("audit-dsn", envOr("AGENT_AUDIT_DATABASE_URL", "postgres://finance_audit_writer:finance_audit_password@127.0.0.1:5432/finance_agent?sslmode=disable"), "PostgreSQL append-only DSN (schema auditoria)")
 	outputDir := fs.String("output-dir", envOr("OUTPUT_DIR", "./output"), "Directory containing generated JSON reports (data_quality_report.json, eval_report.json)")
 	fallbackPath := fs.String("audit-fallback", envOr("AUDIT_FALLBACK_PATH", "./output/audit_fallback.jsonl"), "Local JSONL fallback path for background audit")
@@ -81,7 +82,7 @@ func runServe(args []string) error {
 		timeoutSec, _ := strconv.Atoi(envOr("GEMINI_TIMEOUT_SECONDS", "15"))
 		extractor = nlu.NewGeminiExtractor(nlu.GeminiConfig{
 			APIKey:       apiKey,
-			Model:        envOr("GEMINI_MODEL", "gemini-2.5-flash-lite"),
+			Model:        envOr("GEMINI_MODEL", "gemini-3.5-flash-lite"),
 			Timeout:      time.Duration(timeoutSec) * time.Second,
 			RateLimitRPS: rps,
 		})
@@ -90,11 +91,18 @@ func runServe(args []string) error {
 		slog.Info("GEMINI_API_KEY not set; running hybrid fast-path with fail-closed fallback for unmatched free-text")
 	}
 
-	pipeline := app.NewPipeline(repo, extractor, auditSink)
+	ttlHours, _ := strconv.Atoi(envOr("CONVERSATION_TTL_HOURS", "24"))
+	maxTurns, _ := strconv.Atoi(envOr("CONVERSATION_MAX_TURNS", "3"))
+	convStore := conversations.NewPostgresStore(repo.Pool())
+
+	pipeline := app.NewPipelineWithConversations(repo, extractor, auditSink, convStore, app.ConversationConfig{
+		TTL:      time.Duration(ttlHours) * time.Hour,
+		MaxTurns: maxTurns,
+	})
 	reportSvc := reports.NewService(repo.Pool(), *outputDir)
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           httpserver.New(pipeline, reportSvc).Handler(),
+		Handler:           httpserver.New(pipeline, reportSvc, convStore).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

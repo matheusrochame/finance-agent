@@ -89,6 +89,8 @@ export interface QuarantinePage {
 export interface AuditEvent {
   event_id: string;
   id_pedido: string;
+  thread_id?: string;
+  turn_number?: number;
   canal: string;
   remetente_id: string;
   solicitante_area: string;
@@ -146,4 +148,59 @@ export interface EvalResponse {
   available: boolean;
   updated_at?: string;
   report?: EvalReport;
+}
+
+export interface Requester {
+  email: string;
+  nome: string;
+  area: string;
+  id_slack: string;
+}
+
+export interface DecisionOutput {
+  id_pedido: string;
+  acao: 'enviar' | 'pedir_informacao' | 'escalar';
+  protocolo: string;
+  arquivo: string;
+  justificativa: string;
+  resposta_rascunho: string;
+}
+
+export interface ExtractedIntentState {
+  escopo: string;
+  suspeita_manipulacao: boolean;
+  indicio_folha: boolean;
+  protocolo: string;
+  fornecedor: string;
+  cnpj: string;
+  valor_centavos: number | null;
+  valor_aproximado: boolean;
+  data_exata: string | null;
+  data_inicio: string | null;
+  data_fim: string | null;
+  forma_pagamento: string;
+  campos_identificados: string[] | null;
+  campos_faltantes: string[] | null;
+}
+
+export interface ConversationSession {
+  thread_id: string;
+  canal: string;
+  remetente_id: string;
+  solicitante_area: string;
+  status: 'AWAITING_INFO' | 'RESOLVED' | 'ESCALATED' | 'EXPIRED' | string;
+  turn_count: number;
+  accumulated_intent: ExtractedIntentState;
+  candidate_protocols: string[] | null;
+  last_id_pedido: string;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+}
+
+export interface SimulatedTurnResult {
+  decision: DecisionOutput;
+  thread_id: string;
+  turn_number: number;
+  session_status: string;
 }

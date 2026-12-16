@@ -22,6 +22,7 @@ base_candidato/
 *.txt
 *.csv
 *.jsonl
+!results/predicoes.csv
 !**/testdata/**
 !etl/tests/fixtures/**
 !agent/**/testdata/**
