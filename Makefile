@@ -49,10 +49,19 @@ build-agent:
 	cd agent && $(GO) build -o bin/finance-agent ./cmd/finance-agent
 
 replay: build-agent
+	@EXCLUDE_FILE="$(EXCLUDE_IDS)"; \
+	if [ -z "$$EXCLUDE_FILE" ]; then \
+		if [ -f "$(ABS_INPUT_DIR)/treino/respostas_treino.csv" ]; then \
+			EXCLUDE_FILE="$(ABS_INPUT_DIR)/treino/respostas_treino.csv"; \
+		elif [ -f "$(ABS_INPUT_DIR)/base_candidato/treino/respostas_treino.csv" ]; then \
+			EXCLUDE_FILE="$(ABS_INPUT_DIR)/base_candidato/treino/respostas_treino.csv"; \
+		fi; \
+	fi; \
 	./agent/bin/finance-agent replay \
 		--data-dir "$(ABS_INPUT_DIR)" \
 		--server-url "$(AGENT_SERVER_URL)" \
 		--out "$(ABS_OUTPUT_DIR)/predicoes.csv" \
+		--exclude-ids "$$EXCLUDE_FILE" \
 		--workers $(REPLAY_WORKERS)
 
 eval: build-agent
@@ -67,8 +76,18 @@ eval: build-agent
 			exit 1; \
 		fi; \
 	fi; \
+	PRED_FILE="$(PREDICTIONS)"; \
+	if [ -z "$$PRED_FILE" ]; then \
+		PRED_FILE="$(ABS_OUTPUT_DIR)/eval_predicoes.csv"; \
+		./agent/bin/finance-agent replay \
+			--data-dir "$(ABS_INPUT_DIR)" \
+			--server-url "$(AGENT_SERVER_URL)" \
+			--out "$$PRED_FILE" \
+			--filter-ids "$$GT_FILE" \
+			--workers $(REPLAY_WORKERS); \
+	fi; \
 	./agent/bin/finance-agent eval \
-		--predictions "$(ABS_OUTPUT_DIR)/predicoes.csv" \
+		--predictions "$$PRED_FILE" \
 		--ground-truth "$$GT_FILE" \
 		--out-json "$(ABS_OUTPUT_DIR)/eval_report.json" \
 		--summary-only

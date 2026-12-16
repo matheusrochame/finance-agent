@@ -28,8 +28,8 @@ Automação em **tempo real** da triagem, busca, validação de permissões (*fa
 | **Precisão & Match Exato (`Protocolo` + `Arquivo` em `enviar`)** | **100,00%** (100/100 no gabarito) |
 | **Violação de Permissão (Regras 1 e 2 — Bloqueante)** | **0,00%** (0 violações; 1.199 tentativas de acesso restrito bloqueadas nos 8.000 pedidos) |
 | **Vazamento Bancário (Regra 4 — Bloqueante)** | **0,00%** (respostas, justificativas, `results/predicoes.csv` e logs de auditoria) |
-| **Performance em Replay HTTP Real (8.000 pedidos)** | **8.000/8.000** (`0` falhas) em **~27–29s** (`~274–292 req/s`, latência mediana `p50 ~13–15 ms`) |
-| **Cobertura de Auditoria *Append-Only* & Custo IA no Exercício** | **100,00%** (8.000/8.000 eventos nos 5 blocos PRD) · **R\$ 0,00** em APIs de LLM (fast-path determinístico) |
+| **Performance em Replay HTTP Real (7.800 pedidos)** | **7.800/7.800** (`0` falhas; excluindo os 200 de `eval`) em **~26–28s** (`~274–292 req/s`, latência mediana `p50 ~13–15 ms`) |
+| **Cobertura de Auditoria *Append-Only* & Custo IA no Exercício** | **100,00%** (7.800 `replay` + 200 `eval` = 8.000 eventos nos 5 blocos PRD) · **R\$ 0,00** em APIs de LLM (fast-path determinístico) |
 
 ---
 
@@ -123,16 +123,18 @@ Processa os 175 arquivos legados em `input/`, carrega a base saneada no PostgreS
 make etl
 ```
 
-### 5. Executar Replay HTTP Real, Eval e Exportação de Auditoria
-Dispara os 8.000 pedidos de `input/` como chamadas HTTP reais contra o container do agente (`http://127.0.0.1:8080`) e salva `output/predicoes.csv`:
+### 5. Executar Replay HTTP Real (7.800 Pedidos), Eval (200 Pedidos) e Auditoria
+Dispara **apenas as 7.800 solicitações sem gabarito** de `input/` como chamadas HTTP reais contra o container do agente (`http://127.0.0.1:8080`), **excluindo automaticamente os 200 casos selecionados para avaliação** (`treino/respostas_treino.csv` via `--exclude-ids`), e salva exatamente 7.800 predições em `output/predicoes.csv`:
 ```bash
 make replay
 ```
 
-Avalia `output/predicoes.csv` contra o gabarito (`treino/respostas_treino.csv` em `input/` ou outro arquivo via `GROUND_TRUTH=...`) e gera `output/eval_report.json`:
+Executa o replay dedicado **somente para as 200 solicitações de avaliação** (`--filter-ids treino/respostas_treino.csv` → `output/eval_predicoes.csv`), avalia contra o gabarito (`treino/respostas_treino.csv` ou outro arquivo via `GROUND_TRUTH=...`) e gera `output/eval_report.json`:
 ```bash
 make eval
 ```
+
+> **Separação estrita `replay` vs. `eval`:** `make replay` processa exclusivamente os **7.800** pedidos de produção/inferência (sem contaminação dos casos de gabarito), enquanto `make eval` processa e mede exclusivamente os **200** casos selecionados para avaliação. Ao executar ambos, todos os 8.000 pedidos históricos ficam auditados sem sobreposição.
 
 Exporta os registros imutáveis de auditoria (`output/audit_events.jsonl`) e o relatório consolidado de Segurança & FinOps (`output/finops_security_report.md` / `.json`):
 ```bash

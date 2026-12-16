@@ -129,18 +129,20 @@ func runReplay(args []string) error {
 	dataDir := fs.String("data-dir", envOr("INPUT_DIR", "./input"), "Input directory containing the extracted dataset (pedidos/)")
 	serverURL := fs.String("server-url", envOr("AGENT_SERVER_URL", "http://127.0.0.1:8080"), "Running finance-agent serve base URL")
 	outCSV := fs.String("out", "./output/predicoes.csv", "Output predictions CSV path")
-	filterIDs := fs.String("filter-ids", "", "Optional CSV with id_pedido column to replay only a subset (e.g. train_140.csv)")
+	filterIDs := fs.String("filter-ids", "", "Optional CSV with id_pedido column to replay only a subset (e.g. respostas_treino.csv)")
+	excludeIDs := fs.String("exclude-ids", "", "Optional CSV with id_pedido column to exclude from replay (e.g. respostas_treino.csv)")
 	workers := fs.Int("workers", 16, "Concurrent HTTP worker pool size")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
 	summary, err := replay.Run(context.Background(), replay.Config{
-		DataDir:      *dataDir,
-		ServerURL:    *serverURL,
-		OutputCSV:    *outCSV,
-		FilterIDsCSV: *filterIDs,
-		Workers:      *workers,
+		DataDir:       *dataDir,
+		ServerURL:     *serverURL,
+		OutputCSV:     *outCSV,
+		FilterIDsCSV:  *filterIDs,
+		ExcludeIDsCSV: *excludeIDs,
+		Workers:       *workers,
 	})
 	if err != nil {
 		return err

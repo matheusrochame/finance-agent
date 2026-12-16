@@ -20,11 +20,12 @@ import (
 )
 
 type Config struct {
-	DataDir      string
-	ServerURL    string
-	OutputCSV    string
-	FilterIDsCSV string
-	Workers      int
+	DataDir       string
+	ServerURL     string
+	OutputCSV     string
+	FilterIDsCSV  string
+	ExcludeIDsCSV string
+	Workers       int
 }
 
 type Summary struct {
@@ -60,7 +61,16 @@ func Run(ctx context.Context, cfg Config) (Summary, error) {
 		}
 	}
 
-	tasks, err := loadTasks(cfg.DataDir, allowSet)
+	var excludeSet map[string]struct{}
+	if cfg.ExcludeIDsCSV != "" {
+		var err error
+		excludeSet, err = loadFilterIDs(cfg.ExcludeIDsCSV)
+		if err != nil {
+			return Summary{}, fmt.Errorf("load exclude IDs: %w", err)
+		}
+	}
+
+	tasks, err := loadTasks(cfg.DataDir, allowSet, excludeSet)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -228,15 +238,21 @@ func resolveDatasetDir(dataDir string) string {
 	return dataDir
 }
 
-func loadTasks(dataDir string, allow map[string]struct{}) ([]task, error) {
+func loadTasks(dataDir string, allow, exclude map[string]struct{}) ([]task, error) {
 	dataDir = resolveDatasetDir(dataDir)
 	var tasks []task
 	allowed := func(id string) bool {
-		if allow == nil {
-			return true
+		if allow != nil {
+			if _, ok := allow[id]; !ok {
+				return false
+			}
 		}
-		_, ok := allow[id]
-		return ok
+		if exclude != nil {
+			if _, blocked := exclude[id]; blocked {
+				return false
+			}
+		}
+		return true
 	}
 
 	// 1. pedidos/pedidos.csv
