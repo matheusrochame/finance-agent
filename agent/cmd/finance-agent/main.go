@@ -53,7 +53,7 @@ func runServe(args []string) error {
 	addr := fs.String("addr", envOr("AGENT_HTTP_ADDR", "127.0.0.1:8080"), "HTTP listen address")
 	readDSN := fs.String("read-dsn", envOr("AGENT_READ_DATABASE_URL", "postgres://finance_agent_ro:finance_ro_password@127.0.0.1:5432/finance_agent?sslmode=disable"), "PostgreSQL read-only DSN (schema consulta)")
 	auditDSN := fs.String("audit-dsn", envOr("AGENT_AUDIT_DATABASE_URL", "postgres://finance_audit_writer:finance_audit_password@127.0.0.1:5432/finance_agent?sslmode=disable"), "PostgreSQL append-only DSN (schema auditoria)")
-	fallbackPath := fs.String("audit-fallback", envOr("AUDIT_FALLBACK_PATH", "/home/antigravity/data/outputs/audit_fallback.jsonl"), "Local JSONL fallback path for background audit")
+	fallbackPath := fs.String("audit-fallback", envOr("AUDIT_FALLBACK_PATH", "./output/audit_fallback.jsonl"), "Local JSONL fallback path for background audit")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -114,9 +114,9 @@ func runServe(args []string) error {
 
 func runReplay(args []string) error {
 	fs := flag.NewFlagSet("replay", flag.ExitOnError)
-	dataDir := fs.String("data-dir", envOr("DATA_DIR", "/home/antigravity/data/raw/base_candidato"), "Dataset directory containing pedidos/")
-	serverURL := fs.String("server-url", "http://127.0.0.1:8080", "Running finance-agent serve base URL")
-	outCSV := fs.String("out", "/home/antigravity/data/outputs/predicoes.csv", "Output predictions CSV path")
+	dataDir := fs.String("data-dir", envOr("INPUT_DIR", "./input"), "Input directory containing the extracted dataset (pedidos/)")
+	serverURL := fs.String("server-url", envOr("AGENT_SERVER_URL", "http://127.0.0.1:8080"), "Running finance-agent serve base URL")
+	outCSV := fs.String("out", "./output/predicoes.csv", "Output predictions CSV path")
 	filterIDs := fs.String("filter-ids", "", "Optional CSV with id_pedido column to replay only a subset (e.g. train_140.csv)")
 	workers := fs.Int("workers", 16, "Concurrent HTTP worker pool size")
 	if err := fs.Parse(args); err != nil {
@@ -143,7 +143,7 @@ func runReplay(args []string) error {
 
 func runEval(args []string) error {
 	fs := flag.NewFlagSet("eval", flag.ExitOnError)
-	predPath := fs.String("predictions", "", "Path to generated predicoes.csv")
+	predPath := fs.String("predictions", "./output/predicoes.csv", "Path to generated predicoes.csv")
 	gtPath := fs.String("ground-truth", "", "Path to ground-truth CSV (train_140.csv or holdout_60.csv)")
 	summaryOnly := fs.Bool("summary-only", false, "Omit individual mismatches (for blind holdout evaluation)")
 	if err := fs.Parse(args); err != nil {
@@ -168,7 +168,7 @@ func runEval(args []string) error {
 func runExportAudit(args []string) error {
 	fs := flag.NewFlagSet("export-audit", flag.ExitOnError)
 	auditDSN := fs.String("audit-dsn", envOr("AGENT_AUDIT_DATABASE_URL", "postgres://finance_audit_writer:finance_audit_password@127.0.0.1:5432/finance_agent?sslmode=disable"), "PostgreSQL audit DSN")
-	outDir := fs.String("out-dir", envOr("OUTPUT_DIR", "/home/antigravity/data/outputs"), "Output directory for audit JSONL and FinOps report")
+	outDir := fs.String("out-dir", envOr("OUTPUT_DIR", "./output"), "Output directory for audit JSONL and FinOps report")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

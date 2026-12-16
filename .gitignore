@@ -5,7 +5,13 @@
 *.pem
 *.key
 
-# Real datasets, splits, predictions, and local outputs (NEVER commit!)
+# Project input (raw datasets) and output (predictions, reports, audit exports) — NEVER commit!
+input/*
+!input/.gitkeep
+output/*
+!output/.gitkeep
+
+# Extra safety net against accidental dataset / artifact commits anywhere in the repo
 data/
 base_candidato/
 *.zip

@@ -1,31 +1,84 @@
 SHELL := /bin/bash
-GO ?= /home/antigravity/.local/go/bin/go
-DATA_DIR ?= /home/antigravity/data/raw/base_candidato
-OUTPUT_DIR ?= /home/antigravity/data/outputs
+
+-include .env
+export
+
+GO ?= $(shell command -v /home/antigravity/.local/go/bin/go 2>/dev/null || echo go)
+INPUT_DIR ?= ./input
+OUTPUT_DIR ?= ./output
+ABS_INPUT_DIR := $(abspath $(INPUT_DIR))
+ABS_OUTPUT_DIR := $(abspath $(OUTPUT_DIR))
 DATABASE_URL ?= postgres://finance_admin:finance_dev_password@127.0.0.1:5432/finance_agent?sslmode=disable
 AGENT_READ_DATABASE_URL ?= postgres://finance_agent_ro:finance_ro_password@127.0.0.1:5432/finance_agent?sslmode=disable
 AGENT_AUDIT_DATABASE_URL ?= postgres://finance_audit_writer:finance_audit_password@127.0.0.1:5432/finance_agent?sslmode=disable
+AGENT_SERVER_URL ?= http://127.0.0.1:8080
+REPLAY_WORKERS ?= 24
 
-.PHONY: up down reset-db etl test-etl test-agent test build-agent serve
+.PHONY: setup up down logs reset-db etl replay eval export-audit test-etl test-agent test build-agent serve
+
+setup:
+	@mkdir -p "$(INPUT_DIR)" "$(OUTPUT_DIR)"
+	@if [ ! -f .env ]; then \
+		cp .env.example .env; \
+		echo "Created .env from .env.example"; \
+	else \
+		echo ".env already exists (kept as-is)"; \
+	fi
+	@echo "Setup complete. Extract the dataset ZIP inside $(INPUT_DIR)/ before running 'make etl'."
 
 up:
-	docker compose up -d --wait
+	docker compose up -d --build --wait
 
 down:
 	docker compose down
 
+logs:
+	docker compose logs -f
+
 reset-db:
 	docker compose down -v
-	docker compose up -d --wait
+	docker compose up -d --build --wait
 
 etl:
-	cd etl && uv run --python 3.15 finance-etl run --data-dir "$(DATA_DIR)" --database-url "$(DATABASE_URL)" --report-dir "$(OUTPUT_DIR)"
-
-test-etl:
-	cd etl && uv run --python 3.15 pytest -v
+	cd etl && uv run --python 3.15 finance-etl run \
+		--data-dir "$(ABS_INPUT_DIR)" \
+		--database-url "$(DATABASE_URL)" \
+		--report-dir "$(ABS_OUTPUT_DIR)"
 
 build-agent:
 	cd agent && $(GO) build -o bin/finance-agent ./cmd/finance-agent
+
+replay: build-agent
+	./agent/bin/finance-agent replay \
+		--data-dir "$(ABS_INPUT_DIR)" \
+		--server-url "$(AGENT_SERVER_URL)" \
+		--out "$(ABS_OUTPUT_DIR)/predicoes.csv" \
+		--workers $(REPLAY_WORKERS)
+
+eval: build-agent
+	@GT_FILE="$(GROUND_TRUTH)"; \
+	if [ -z "$$GT_FILE" ]; then \
+		if [ -f "$(ABS_INPUT_DIR)/treino/respostas_treino.csv" ]; then \
+			GT_FILE="$(ABS_INPUT_DIR)/treino/respostas_treino.csv"; \
+		elif [ -f "$(ABS_INPUT_DIR)/base_candidato/treino/respostas_treino.csv" ]; then \
+			GT_FILE="$(ABS_INPUT_DIR)/base_candidato/treino/respostas_treino.csv"; \
+		else \
+			echo "Ground truth CSV not found in $(ABS_INPUT_DIR). Pass GROUND_TRUTH=/path/to/csv" >&2; \
+			exit 1; \
+		fi; \
+	fi; \
+	./agent/bin/finance-agent eval \
+		--predictions "$(ABS_OUTPUT_DIR)/predicoes.csv" \
+		--ground-truth "$$GT_FILE" \
+		--summary-only
+
+export-audit: build-agent
+	./agent/bin/finance-agent export-audit \
+		--audit-dsn "$(AGENT_AUDIT_DATABASE_URL)" \
+		--out-dir "$(ABS_OUTPUT_DIR)"
+
+test-etl:
+	cd etl && uv run --python 3.15 pytest -v
 
 test-agent:
 	cd agent && $(GO) test -race -v ./...
@@ -35,4 +88,5 @@ test: test-etl test-agent
 serve: build-agent
 	AGENT_READ_DATABASE_URL="$(AGENT_READ_DATABASE_URL)" \
 	AGENT_AUDIT_DATABASE_URL="$(AGENT_AUDIT_DATABASE_URL)" \
+	AUDIT_FALLBACK_PATH="$(ABS_OUTPUT_DIR)/audit_fallback.jsonl" \
 	./agent/bin/finance-agent serve

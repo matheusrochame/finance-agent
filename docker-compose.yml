@@ -18,5 +18,34 @@ services:
       timeout: 3s
       retries: 20
 
+  agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: finance-agent-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AGENT_HTTP_ADDR: 0.0.0.0:8080
+      AGENT_READ_DATABASE_URL: postgres://finance_agent_ro:finance_ro_password@postgres:5432/${POSTGRES_DB:-finance_agent}?sslmode=disable
+      AGENT_AUDIT_DATABASE_URL: postgres://finance_audit_writer:finance_audit_password@postgres:5432/${POSTGRES_DB:-finance_agent}?sslmode=disable
+      AUDIT_FALLBACK_PATH: /app/output/audit_fallback.jsonl
+      NLU_PROVIDER: ${NLU_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+      GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-15}
+      GEMINI_RATE_LIMIT_RPS: ${GEMINI_RATE_LIMIT_RPS:-10}
+    ports:
+      - "${AGENT_PORT:-8080}:8080"
+    volumes:
+      - ./output:/app/output
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
 volumes:
   postgres_data:

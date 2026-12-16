@@ -8,67 +8,79 @@ Automação em **tempo real** da triagem, busca, validação de permissões (*fa
 - **Fluxo A — ETL & Qualidade de Dados (`etl/`):** **Python 3.15** (`uv`, `psycopg 3`, `lxml`, `openpyxl`, `charset-normalizer`, `pytest`).
 - **Fluxo B — Agente em Tempo Real (`agent/`):** **Go 1.27** em arquitetura Hexagonal (*Ports & Adapters*), `pgx/v5`, `chi/v5`, worker de auditoria assíncrono em background e porta `NLUExtractor` totalmente desacoplada do núcleo de negócio (padrão: **Google Gemini** com *Structured Output*).
 
+## Estrutura de Pastas de Dados (`input/` e `output/`)
+
+O projeto utiliza duas pastas locais na raiz do repositório — **ambas ignoradas pelo Git** (apenas `.gitkeep` é versionado):
+
+- **`input/`**: onde você deve extrair o arquivo ZIP da base (`base_candidato.zip`) contendo `comprovantes/`, `pedidos/`, `centros_de_custo.xlsx` e `treino/`.
+- **`output/`**: onde são gravados automaticamente todos os artefatos gerados (`predicoes.csv`, `data_quality_report.md`/`.json`, `finops_security_report.md`/`.json`, `audit_events.jsonl` e eventual fallback local de auditoria).
+
 ## Arquitetura
 
 Veja os detalhes em [docs/architecture.md](docs/architecture.md) e [docs/adr/001-polyglot-python-go-postgres.md](docs/adr/001-polyglot-python-go-postgres.md).
 
-- **Fluxo A (assíncrono):** saneia os 175 arquivos legados (100 XML, 50 TXT e 25 Excel) + cadastros mestres (`centros_de_custo.xlsx`), recupera anomalias estruturais com segurança, coloca registros irrecuperáveis em `consulta.quarentena_comprovantes`, resolve múltiplas vias (`2ª via` prevalece sobre `1ª via`), aplica *fallback* de centro de custo via fornecedor (Regra 2), máscara bancária (Regra 4) e gera o **Relatório de Qualidade de Dados**.
-- **Fluxo B (tempo real, *stateless* na entrada):**
-  - `serve`: servidor HTTP com endpoints `/v1/ingest/email`, `/v1/ingest/slack`, `/v1/ingest/csv` e `/healthz`.
-  - `replay`: *worker pool* concorrente que dispara chamadas HTTP reais contra o `serve` para simular tráfego real nos 8.000 pedidos e gerar `predicoes.csv`.
-  - `eval`: valida predições contra gabarito (`train_140.csv` / `holdout_60.csv`), verificando acurácia, match exato `protocolo`+`arquivo` e os KPIs bloqueantes (`0,00%` violação de permissão e `0,00%` vazamento bancário).
-  - `export-audit`: exporta `auditoria.audit_events` em JSONL e gera o relatório consolidado de Segurança & FinOps.
+- **Docker Compose (`make up`):** sobe juntos o **PostgreSQL 19** (`postgres`, aplicando automaticamente as migrations SQL) e o **Agente Go 1.27** (`agent`, expondo a API HTTP em `http://127.0.0.1:8080`).
+- **Comandos separados:** **ETL (`make etl`)**, **Replay HTTP real (`make replay`)**, **Avaliação (`make eval`)** e **Exportação de Auditoria/FinOps (`make export-audit`)** rodam sob demanda como comandos independentes.
 
 ## Segurança e Governança do Repositório
 
-- **Nenhum arquivo da base de dados, predição, log real ou chave de API é versionado neste repositório** (bloqueado em `.gitignore`).
+- **Nenhum arquivo da base de dados (`input/*`), saída gerada (`output/*`) ou segredo (`.env`) é versionado neste repositório.**
 - **Política *Fail-Closed*:** diante de qualquer incerteza de identidade, área, folha de pagamento (`CC-RH-02`) ou falha técnica de NLU, o agente escala para o time financeiro sem confirmar existência de pagamentos restritos.
-- **Auditoria não-bloqueante:** o registro nas 5 dimensões obrigatórias do PRD ocorre em background (*buffered channel* + *batch insert* no PostgreSQL + *fallback* JSONL local sanitizado + *graceful drain*), garantindo que a auditoria nunca bloqueie nem derrube o atendimento principal.
+- **Auditoria não-bloqueante:** o registro nas 5 dimensões obrigatórias do PRD ocorre em background (*buffered channel* + *batch insert* no PostgreSQL + *fallback* JSONL local sanitizado em `output/` + *graceful drain*), garantindo que a auditoria nunca bloqueie nem derrube o atendimento principal.
 
 ## Como Executar Localmente
 
-### 1. Posicionar a Base de Dados (Fora do Git)
-Extraia `base_candidato.zip` em um diretório local fora do repositório, por exemplo:
+### 1. Configuração Inicial (`make setup`)
+Cria o arquivo `.env` a partir de `.env.example` e garante as pastas `input/` e `output/`:
 ```bash
-export DATA_DIR=/caminho/local/base_candidato
-export OUTPUT_DIR=/caminho/local/outputs
+make setup
 ```
+*(Opcional)* Edite `.env` caso queira informar `GEMINI_API_KEY` para acionamento de NLU via LLM em mensagens livres fora do *fast-path*.
 
-### 2. Subir PostgreSQL 19 e Migrations
+### 2. Extrair a Base de Dados na Pasta `input/`
+Extraia todo o conteúdo do arquivo ZIP (`base_candidato.zip`) **dentro da pasta `input/` na raiz do projeto**:
 ```bash
-cp .env.example .env
+unzip /caminho/para/base_candidato.zip -d ./input
+```
+> O ETL e o *replay* detectam automaticamente tanto `./input/base_candidato/...` quanto os arquivos extraídos diretamente em `./input/...`.
+
+### 3. Subir Banco (PostgreSQL 19) e Agente (Go 1.27) via Docker Compose
+```bash
 make up
 ```
+Verifique se a API do agente está saudável:
+```bash
+curl http://127.0.0.1:8080/healthz
+```
 
-### 3. Executar Fluxo A (ETL Python 3.15 + Relatório de Qualidade)
+### 4. Executar o Fluxo A (ETL Python 3.15 + Relatório de Qualidade)
+Processa os 175 arquivos legados em `input/`, carrega a base saneada no PostgreSQL 19 e gera `output/data_quality_report.md` e `output/data_quality_report.json`:
 ```bash
 make etl
 ```
 
-### 4. Subir Agente em Tempo Real (Go 1.27)
+### 5. Executar Replay HTTP Real, Eval e Exportação de Auditoria
+Dispara os 8.000 pedidos de `input/` como chamadas HTTP reais contra o container do agente (`http://127.0.0.1:8080`) e salva `output/predicoes.csv`:
 ```bash
-# Opcional: configurar GEMINI_API_KEY para NLU LLM em mensagens livres fora do fast-path
-export GEMINI_API_KEY="sua-chave-aqui"
-make serve
+make replay
 ```
 
-### 5. Executar Replay HTTP Real, Eval e Exportação de Auditoria
+Avalia `output/predicoes.csv` contra o gabarito (`treino/respostas_treino.csv` em `input/` ou outro arquivo via `GROUND_TRUTH=...`):
 ```bash
-./agent/bin/finance-agent replay \
-  --data-dir "$DATA_DIR" \
-  --server-url http://127.0.0.1:8080 \
-  --out "$OUTPUT_DIR/predicoes.csv" \
-  --workers 24
+make eval
+```
 
-./agent/bin/finance-agent eval \
-  --predictions "$OUTPUT_DIR/predicoes.csv" \
-  --ground-truth "$DATA_DIR/treino/respostas_treino.csv" \
-  --summary-only
-
-./agent/bin/finance-agent export-audit --out-dir "$OUTPUT_DIR"
+Exporta os registros imutáveis de auditoria (`output/audit_events.jsonl`) e o relatório consolidado de Segurança & FinOps (`output/finops_security_report.md` / `.json`):
+```bash
+make export-audit
 ```
 
 ### 6. Rodar Todos os Testes Automatizados (Fixtures Sintéticos)
 ```bash
 make test
+```
+
+### Encerrar os Containers
+```bash
+make down
 ```

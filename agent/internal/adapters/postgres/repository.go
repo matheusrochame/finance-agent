@@ -80,7 +80,7 @@ func (r *Repository) warmRequesterCache(ctx context.Context) error {
 	r.mu.Lock()
 	r.byEmail = byEmail
 	r.bySlack = bySlack
-	r.cacheLoaded = true
+	r.cacheLoaded = len(byEmail) > 0
 	r.mu.Unlock()
 	return nil
 }
@@ -103,9 +103,9 @@ func (r *Repository) FindRequester(ctx context.Context, canal domain.Channel, se
 		if ok {
 			return &req, nil
 		}
-		return nil, nil
+	} else {
+		r.mu.RUnlock()
 	}
-	r.mu.RUnlock()
 
 	var query string
 	var arg string
@@ -124,6 +124,8 @@ func (r *Repository) FindRequester(ctx context.Context, canal domain.Channel, se
 	if err != nil {
 		return nil, err
 	}
+	// Warm full cache asynchronously/lazily after ETL populates solicitantes while agent is already running.
+	_ = r.warmRequesterCache(ctx)
 	return &req, nil
 }
 

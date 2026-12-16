@@ -209,7 +209,27 @@ func loadFilterIDs(path string) (map[string]struct{}, error) {
 	return out, nil
 }
 
+func resolveDatasetDir(dataDir string) string {
+	if _, err := os.Stat(filepath.Join(dataDir, "pedidos")); err == nil {
+		return dataDir
+	}
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return dataDir
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			candidate := filepath.Join(dataDir, entry.Name())
+			if _, err := os.Stat(filepath.Join(candidate, "pedidos")); err == nil {
+				return candidate
+			}
+		}
+	}
+	return dataDir
+}
+
 func loadTasks(dataDir string, allow map[string]struct{}) ([]task, error) {
+	dataDir = resolveDatasetDir(dataDir)
 	var tasks []task
 	allowed := func(id string) bool {
 		if allow == nil {

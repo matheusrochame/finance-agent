@@ -292,14 +292,26 @@ def write_quality_report(report: dict[str, Any], report_dir: Path) -> tuple[Path
     return md_path, json_path
 
 
+def resolve_data_dir(data_dir: Path) -> Path:
+    """Resolve dataset root whether files sit directly in input/ or inside an extracted subfolder (e.g., input/base_candidato/)."""
+    if (data_dir / "centros_de_custo.xlsx").exists():
+        return data_dir
+    if data_dir.is_dir():
+        for child in sorted(data_dir.iterdir()):
+            if child.is_dir() and (child / "centros_de_custo.xlsx").exists():
+                return child
+    return data_dir
+
+
 def run_etl(data_dir: Path, database_url: str | None, report_dir: Path) -> dict[str, Any]:
     """Execute full Fluxo A ETL over data_dir, load into Postgres (if URL given), and emit quality report."""
     started = time.perf_counter()
     anomaly_counts: Counter[str] = Counter()
+    resolved_dir = resolve_data_dir(data_dir)
 
-    cost_centers, suppliers, requesters = parse_masters(data_dir / "centros_de_custo.xlsx")
+    cost_centers, suppliers, requesters = parse_masters(resolved_dir / "centros_de_custo.xlsx")
 
-    comp_dir = data_dir / "comprovantes"
+    comp_dir = resolved_dir / "comprovantes"
     xml_files = sorted((comp_dir / "xml").glob("*.xml"))
     txt_files = sorted((comp_dir / "txt").glob("*.txt"))
     xlsx_files = sorted((comp_dir / "excel").glob("*.xlsx"))
