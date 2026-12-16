@@ -2,6 +2,13 @@ import { useEffect, useState } from 'react';
 import { fetchAuditEvents } from '../api/client';
 import { AuditDrawer } from '../components/AuditDrawer';
 import { EmptyState } from '../components/EmptyState';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  LockIcon,
+  SearchIcon,
+  ShieldIcon,
+} from '../components/Icons';
 import { ActionBadge, ChannelBadge, SecurityBadge } from '../components/StatusBadge';
 import type { AuditEvent, AuditPage, OverviewReport } from '../types/reports';
 import { fmtInt, fmtMs } from '../utils/format';
@@ -10,129 +17,160 @@ interface AuditViewProps {
   overview: OverviewReport | null;
   initialAcao?: string;
   initialSeguranca?: string;
-  initialThreadId?: string;
 }
+
+const PAGE_LIMIT = 25;
+const DEBOUNCE_MS = 250;
 
 export function AuditView({
   overview,
   initialAcao = '',
   initialSeguranca = '',
-  initialThreadId = '',
 }: AuditViewProps) {
   const [acao, setAcao] = useState(initialAcao);
   const [canal, setCanal] = useState('');
   const [seguranca, setSeguranca] = useState(initialSeguranca);
   const [qualidade, setQualidade] = useState('');
-  const [threadId, setThreadId] = useState(initialThreadId);
-  const [query, setQuery] = useState('');
+  const [queryInput, setQueryInput] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<AuditPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<AuditEvent | null>(null);
-  const limit = 25;
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   useEffect(() => {
     setAcao(initialAcao);
     setSeguranca(initialSeguranca);
-    setThreadId(initialThreadId);
     setOffset(0);
-  }, [initialAcao, initialSeguranca, initialThreadId]);
+  }, [initialAcao, initialSeguranca]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      setDebouncedQuery(queryInput);
+      setOffset(0);
+    }, DEBOUNCE_MS);
+    return () => window.clearTimeout(id);
+  }, [queryInput]);
 
   useEffect(() => {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
     fetchAuditEvents(
-      { acao, canal, seguranca, qualidade, thread_id: threadId, q: query, limit, offset },
+      { acao, canal, seguranca, qualidade, q: debouncedQuery, limit: PAGE_LIMIT, offset },
       ctrl.signal,
     )
-      .then((res) => setPage(res))
+      .then((res) => {
+        setPage(res);
+        setSelectedIndex(null);
+      })
       .catch((err: unknown) => {
         if (err instanceof Error && err.name !== 'AbortError') setError(err.message);
       })
       .finally(() => setLoading(false));
     return () => ctrl.abort();
-  }, [acao, canal, seguranca, qualidade, threadId, query, offset]);
+  }, [acao, canal, seguranca, qualidade, debouncedQuery, offset]);
 
   if (overview && overview.total_audited_events === 0) {
     return (
       <EmptyState
-        title="Log de auditoria vazio"
-        description="Nenhum evento foi processado ainda. Execute o replay dos pedidos para inspecionar todos os atendimentos com os 5 blocos de auditoria."
-        command="make replay"
+        title="Nenhum registro de auditoria encontrado"
+        description="Quando os pedidos forem atendidos pelo agente, todas as decisões, evidências sanitizadas e bloqueios aparecerão aqui."
+        hint="Aguardando atendimentos processados"
       />
     );
   }
 
   const secCounts = overview?.by_security_incident ?? {};
+  const items = page?.items ?? [];
+  const selectedEvent: AuditEvent | null =
+    selectedIndex !== null && selectedIndex >= 0 && selectedIndex < items.length
+      ? items[selectedIndex]
+      : null;
+
+  const hasFilters = Boolean(acao || canal || seguranca || qualidade || queryInput);
 
   return (
     <div className="section-stack">
-      {/* Security KPI Strip */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-label">CC de Outra Área (Regra 2)</span>
+          <div className="kpi-top">
+            <span className="kpi-label">Centro de Custo de Outra Área</span>
+            <span className="kpi-icon-pill danger">
+              <ShieldIcon size={16} />
+            </span>
+          </div>
           <span className="kpi-value danger">{fmtInt(secCounts.CC_OUTRA_AREA ?? 0)}</span>
           <span className="kpi-foot">Escalonados sem confirmar pagamento</span>
         </div>
+
         <div className="kpi-card">
-          <span className="kpi-label">Folha Restrita (Regra 1)</span>
+          <div className="kpi-top">
+            <span className="kpi-label">Folha de Pagamento Restrita</span>
+            <span className="kpi-icon-pill danger">
+              <LockIcon size={16} />
+            </span>
+          </div>
           <span className="kpi-value danger">{fmtInt(secCounts.FOLHA_RESTRITA ?? 0)}</span>
-          <span className="kpi-foot">Tentativas fora de RH/Finanças bloqueadas</span>
+          <span className="kpi-foot">Pedidos fora de RH e Finanças bloqueados</span>
         </div>
+
         <div className="kpi-card">
-          <span className="kpi-label">Não Cadastrado / Manipulação</span>
+          <div className="kpi-top">
+            <span className="kpi-label">Não Cadastrado ou Burla</span>
+            <span className="kpi-icon-pill warn">
+              <ShieldIcon size={16} />
+            </span>
+          </div>
           <span className="kpi-value warn">
             {fmtInt((secCounts.USUARIO_NAO_CADASTRADO ?? 0) + (secCounts.SUSPEITA_MANIPULACAO ?? 0))}
           </span>
-          <span className="kpi-foot">Gate de identidade & guardrail injection</span>
+          <span className="kpi-foot">Barrados na verificação de identidade e proteção</span>
         </div>
+
         <div className="kpi-card">
-          <span className="kpi-label">Vazamento Bancário (Regra 4)</span>
+          <div className="kpi-top">
+            <span className="kpi-label">Exposição de Dados Bancários</span>
+            <span className="kpi-icon-pill ok">
+              <LockIcon size={16} />
+            </span>
+          </div>
           <span className="kpi-value ok">
-            {(overview?.bank_leaks_in_audit_log ?? 0) === 0 ? '0,00%' : fmtInt(overview?.bank_leaks_in_audit_log)}
+            {(overview?.bank_leaks_in_audit_log ?? 0) === 0
+              ? '0,00%'
+              : fmtInt(overview?.bank_leaks_in_audit_log)}
           </span>
-          <span className="kpi-foot">0 vazamentos · log append-only imutável</span>
+          <span className="kpi-foot">Contas mascaradas e boletos omitidos</span>
         </div>
       </div>
 
-      {/* Searchable, Filterable Audit Explorer */}
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Explorador de Eventos de Auditoria (Append-Only)</h2>
+            <h2 className="panel-title">Histórico de Atendimentos Auditados</h2>
             <span className="panel-subtitle">
-              Clique em qualquer linha para inspecionar os 5 blocos obrigatórios do PRD e as evidências sanitizadas
+              Clique em um atendimento para abrir todos os detalhes da triagem, segurança e resposta
             </span>
           </div>
-          {page && <span className="badge info mono">{fmtInt(page.total)} eventos encontrados</span>}
+          {page && <span className="badge info num">{fmtInt(page.total)} atendimentos</span>}
         </div>
 
         <div className="filter-bar">
-          <input
-            id="audit-search"
-            className="input input-search"
-            type="search"
-            placeholder="Buscar por ID pedido, protocolo, arquivo, remetente ou área..."
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setOffset(0);
-            }}
-          />
-          <input
-            id="audit-filter-thread"
-            className="input mono"
-            style={{ maxWidth: 210 }}
-            type="search"
-            placeholder="Thread ID..."
-            value={threadId}
-            onChange={(e) => {
-              setThreadId(e.target.value);
-              setOffset(0);
-            }}
-          />
+          <div className="search-field">
+            <span className="search-field-icon">
+              <SearchIcon size={16} />
+            </span>
+            <input
+              id="audit-search"
+              className="input"
+              type="search"
+              placeholder="Buscar por pedido, protocolo, arquivo, solicitante ou área..."
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+            />
+          </div>
+
           <select
             id="audit-filter-acao"
             className="select"
@@ -143,10 +181,11 @@ export function AuditView({
             }}
           >
             <option value="">Todas as ações</option>
-            <option value="enviar">Enviar</option>
+            <option value="enviar">Enviar comprovante</option>
             <option value="pedir_informacao">Pedir informação</option>
-            <option value="escalar">Escalar</option>
+            <option value="escalar">Escalar para financeiro</option>
           </select>
+
           <select
             id="audit-filter-canal"
             className="select"
@@ -157,10 +196,11 @@ export function AuditView({
             }}
           >
             <option value="">Todos os canais</option>
-            <option value="csv">CSV</option>
+            <option value="csv">Formulário</option>
             <option value="slack">Slack</option>
             <option value="email">E-mail</option>
           </select>
+
           <select
             id="audit-filter-seguranca"
             className="select"
@@ -171,13 +211,14 @@ export function AuditView({
             }}
           >
             <option value="">Todas as ocorrências</option>
-            <option value="NENHUMA">Nenhuma</option>
-            <option value="CC_OUTRA_AREA">CC outra área</option>
-            <option value="FOLHA_RESTRITA">Folha restrita</option>
-            <option value="USUARIO_NAO_CADASTRADO">Usuário não cadastrado</option>
-            <option value="FORA_DE_ESCOPO">Fora de escopo</option>
+            <option value="NENHUMA">Sem ocorrências</option>
+            <option value="CC_OUTRA_AREA">Centro de custo de outra área</option>
+            <option value="FOLHA_RESTRITA">Folha de pagamento restrita</option>
+            <option value="USUARIO_NAO_CADASTRADO">Solicitante não cadastrado</option>
+            <option value="FORA_DE_ESCOPO">Assunto fora de escopo</option>
             <option value="SUSPEITA_MANIPULACAO">Suspeita de manipulação</option>
           </select>
+
           <select
             id="audit-filter-qualidade"
             className="select"
@@ -187,12 +228,13 @@ export function AuditView({
               setOffset(0);
             }}
           >
-            <option value="">Qualidade (todas)</option>
-            <option value="COMPLETA">COMPLETA</option>
-            <option value="AMBIGUA">AMBIGUA</option>
-            <option value="INCOMPLETA">INCOMPLETA</option>
+            <option value="">Clareza do pedido (todas)</option>
+            <option value="COMPLETA">Completa</option>
+            <option value="AMBIGUA">Ambígua</option>
+            <option value="INCOMPLETA">Incompleta</option>
           </select>
-          {(acao || canal || seguranca || qualidade || threadId || query) && (
+
+          {hasFilters && (
             <button
               id="btn-clear-audit-filters"
               type="button"
@@ -202,8 +244,8 @@ export function AuditView({
                 setCanal('');
                 setSeguranca('');
                 setQualidade('');
-                setThreadId('');
-                setQuery('');
+                setQueryInput('');
+                setDebouncedQuery('');
                 setOffset(0);
               }}
             >
@@ -221,40 +263,34 @@ export function AuditView({
                 <th>Pedido</th>
                 <th>Canal</th>
                 <th>Área</th>
-                <th>Ação</th>
+                <th>Decisão</th>
                 <th>Segurança</th>
                 <th>Protocolo</th>
-                <th style={{ textAlign: 'right' }}>Latência</th>
+                <th style={{ textAlign: 'right' }}>Tempo</th>
               </tr>
             </thead>
             <tbody>
               {loading && !page ? (
                 <tr>
-                  <td colSpan={7} className="loading-box">
-                    Carregando eventos de auditoria...
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 32 }}>
+                    Carregando atendimentos...
                   </td>
                 </tr>
-              ) : (page?.items.length ?? 0) === 0 ? (
+              ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="loading-box">
-                    Nenhum evento encontrado para os filtros aplicados.
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: 'var(--ink-muted)' }}>
+                    Nenhum atendimento encontrado para os filtros aplicados.
                   </td>
                 </tr>
               ) : (
-                page!.items.map((ev) => (
+                items.map((ev, idx) => (
                   <tr
                     key={ev.event_id}
                     className="clickable"
-                    onClick={() => setSelected(ev)}
+                    onClick={() => setSelectedIndex(idx)}
                   >
                     <td className="mono" style={{ fontWeight: 600 }}>
-                      <div>{ev.id_pedido}</div>
-                      {ev.thread_id && (
-                        <div className="thread-mini">
-                          <span>T{ev.turn_number ?? 1}</span>
-                          <span>{ev.thread_id}</span>
-                        </div>
-                      )}
+                      {ev.id_pedido}
                     </td>
                     <td>
                       <ChannelBadge canal={ev.canal} />
@@ -279,27 +315,30 @@ export function AuditView({
           </table>
         </div>
 
-        {page && page.total > limit && (
+        {page && page.total > PAGE_LIMIT && (
           <div className="pagination">
             <span>
-              Mostrando {fmtInt(offset + 1)}–{fmtInt(Math.min(offset + limit, page.total))} de {fmtInt(page.total)}
+              Mostrando {fmtInt(offset + 1)}–{fmtInt(Math.min(offset + PAGE_LIMIT, page.total))} de{' '}
+              {fmtInt(page.total)}
             </span>
             <div className="pagination-controls">
               <button
                 type="button"
                 className="btn"
                 disabled={offset === 0 || loading}
-                onClick={() => setOffset(Math.max(0, offset - limit))}
+                onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}
               >
-                Anterior
+                <ChevronLeftIcon size={15} />
+                <span>Anterior</span>
               </button>
               <button
                 type="button"
                 className="btn"
-                disabled={offset + limit >= page.total || loading}
-                onClick={() => setOffset(offset + limit)}
+                disabled={offset + PAGE_LIMIT >= page.total || loading}
+                onClick={() => setOffset(offset + PAGE_LIMIT)}
               >
-                Próxima
+                <span>Próxima</span>
+                <ChevronRightIcon size={15} />
               </button>
             </div>
           </div>
@@ -307,12 +346,14 @@ export function AuditView({
       </section>
 
       <AuditDrawer
-        event={selected}
-        onClose={() => setSelected(null)}
-        onFilterThread={(tid) => {
-          setThreadId(tid);
-          setOffset(0);
-        }}
+        event={selectedEvent}
+        onClose={() => setSelectedIndex(null)}
+        hasPrev={selectedIndex !== null && selectedIndex > 0}
+        hasNext={selectedIndex !== null && selectedIndex < items.length - 1}
+        onPrev={() => setSelectedIndex((idx) => (idx !== null && idx > 0 ? idx - 1 : idx))}
+        onNext={() =>
+          setSelectedIndex((idx) => (idx !== null && idx < items.length - 1 ? idx + 1 : idx))
+        }
       />
     </div>
   );

@@ -1,8 +1,12 @@
-import { actionLabel, securityLabel } from '../utils/format';
+import { actionShortLabel, channelLabel, securityLabel } from '../utils/format';
 
 export function ActionBadge({ acao }: { acao: string }) {
   const tone = acao === 'enviar' ? 'ok' : acao === 'pedir_informacao' ? 'warn' : 'danger';
-  return <span className={`badge ${tone}`}>{actionLabel(acao)}</span>;
+  return (
+    <span className={`badge ${tone}`} title={acao}>
+      {actionShortLabel(acao)}
+    </span>
+  );
 }
 
 export function SecurityBadge({ incident }: { incident: string }) {
@@ -12,9 +16,17 @@ export function SecurityBadge({ incident }: { incident: string }) {
       : incident === 'FORA_DE_ESCOPO'
         ? 'warn'
         : 'danger';
-  return <span className={`badge ${tone}`}>{securityLabel(incident)}</span>;
+  return (
+    <span className={`badge ${tone}`} title={incident}>
+      {securityLabel(incident)}
+    </span>
+  );
 }
 
 export function ChannelBadge({ canal }: { canal: string }) {
-  return <span className="badge info mono">{canal.toUpperCase()}</span>;
+  return (
+    <span className="badge info" title={canal}>
+      {channelLabel(canal)}
+    </span>
+  );
 }

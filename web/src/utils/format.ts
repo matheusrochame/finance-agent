@@ -32,6 +32,19 @@ export function fmtDateTime(iso: string | undefined | null): string {
 export function actionLabel(acao: string): string {
   switch (acao) {
     case 'enviar':
+      return 'Enviar comprovante';
+    case 'pedir_informacao':
+      return 'Pedir informação';
+    case 'escalar':
+      return 'Escalar para financeiro';
+    default:
+      return acao;
+  }
+}
+
+export function actionShortLabel(acao: string): string {
+  switch (acao) {
+    case 'enviar':
       return 'Enviar';
     case 'pedir_informacao':
       return 'Pedir informação';
@@ -45,11 +58,11 @@ export function actionLabel(acao: string): string {
 export function channelLabel(canal: string): string {
   switch (canal) {
     case 'email':
-      return 'E-mail (.eml)';
+      return 'E-mail';
     case 'slack':
-      return 'Slack (JSON)';
+      return 'Slack';
     case 'csv':
-      return 'Formulário (CSV)';
+      return 'Formulário';
     default:
       return canal;
   }
@@ -58,15 +71,15 @@ export function channelLabel(canal: string): string {
 export function securityLabel(sec: string): string {
   switch (sec) {
     case 'NENHUMA':
-      return 'Nenhuma';
+      return 'Sem ocorrências';
     case 'FOLHA_RESTRITA':
-      return 'Folha restrita (Regra 1)';
+      return 'Folha de pagamento restrita';
     case 'CC_OUTRA_AREA':
-      return 'CC de outra área (Regra 2)';
+      return 'Centro de custo de outra área';
     case 'USUARIO_NAO_CADASTRADO':
-      return 'Usuário não cadastrado';
+      return 'Solicitante não cadastrado';
     case 'FORA_DE_ESCOPO':
-      return 'Fora de escopo';
+      return 'Assunto fora de escopo';
     case 'SUSPEITA_MANIPULACAO':
       return 'Suspeita de manipulação';
     default:
